@@ -102,13 +102,42 @@ class PongGameTest {
     }
 
     @Test
+    void keyboardDirectionMatchesScreen() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        start(game, game.levelConfig(31L, 1), clock);
+
+        game.debugPlacePlayer(0f);
+        tick(game, clock, move(0f, -1f));
+        assertTrue(game.debugPlayerY() > 0f, "MOVE_DOWN должен опускать ракетку по экрану");
+
+        game.debugPlacePlayer(0f);
+        tick(game, clock, move(0f, 1f));
+        assertTrue(game.debugPlayerY() < 0f, "MOVE_UP должен поднимать ракетку по экрану");
+    }
+
+    @Test
+    void pointerFollowsCursorVertically() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        start(game, game.levelConfig(31L, 1), clock);
+
+        tick(game, clock, pointer(0f));
+        assertTrue(game.debugPlayerY() < 0f, "курсор вверху окна — ракетка вверху арены");
+
+        tick(game, clock, pointer(1f));
+        assertTrue(game.debugPlayerY() > 0f, "курсор внизу окна — ракетка внизу арены");
+    }
+
+    @Test
     void trackingPlayerCompletesMatch() {
         PongGame game = new PongGame();
         TestClock clock = new TestClock();
         LevelConfig config = game.levelConfig(21L, 1);
         BasicGameContext context = start(game, config, clock);
         for (int tick = 0; tick < 60 * 600 && !game.outcome().finished(); tick++) {
-            float pointerY = 0.5f - game.debugBallY() / (2f * PongArena.HALF_WIDTH);
+            // pointerY и courtY обе растут вниз по экрану.
+            float pointerY = 0.5f + game.debugBallY() / (2f * PongArena.HALF_WIDTH);
             InputState input = new InputState(0f, 0f, 0.5f, pointerY,
                     false, false, false, Set.of(), Set.of());
             tick(game, clock, input);
@@ -149,6 +178,16 @@ class PongGameTest {
                 {Float.floatToIntBits(game.debugVelocityX()),
                         Float.floatToIntBits(game.debugVelocityY())}
         };
+    }
+
+    private static InputState move(float axisX, float axisY) {
+        return new InputState(axisX, axisY, 0.5f, 0.5f,
+                false, false, false, Set.of(), Set.of());
+    }
+
+    private static InputState pointer(float pointerY) {
+        return new InputState(0f, 0f, 0.5f, pointerY,
+                false, false, false, Set.of(), Set.of());
     }
 
     private static BasicGameContext start(PongGame game, LevelConfig config, TestClock clock) {

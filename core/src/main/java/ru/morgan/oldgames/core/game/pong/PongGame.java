@@ -211,12 +211,15 @@ public final class PongGame implements Game {
         float limit = PongArena.HALF_WIDTH - paddleHalfHeight;
         boolean pointerMoved = Math.abs(input.pointerY() - lastPointerY) > 0.001f;
         lastPointerY = input.pointerY();
+        // Камера стоит со стороны +Z, поэтому courtY растёт вниз по экрану, а pointerY
+        // отсчитывается сверху окна: верх экрана — это отрицательный courtY.
         if (pointerMoved) {
-            playerY = clamp((0.5f - input.pointerY()) * 2f * PongArena.HALF_WIDTH, -limit, limit);
+            playerY = clamp((input.pointerY() - 0.5f) * 2f * PongArena.HALF_WIDTH, -limit, limit);
         }
         float axis = input.moveY();
         if (axis != 0f) {
-            playerY = clamp(playerY + axis * playerSpeed * (float) dt, -limit, limit);
+            // moveY: +1 — вверх по экрану, значит courtY должен уменьшаться.
+            playerY = clamp(playerY - axis * playerSpeed * (float) dt, -limit, limit);
         }
     }
 
