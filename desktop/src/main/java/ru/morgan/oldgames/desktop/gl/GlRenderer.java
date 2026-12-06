@@ -61,7 +61,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
             uniform mat4 uModel;
             uniform mat4 uLightVP;
             uniform float uSkinned;
-            uniform mat4 uBones[64];
+            uniform mat4 uBones[48];
 
             out vec3 vWorld;
             out vec3 vNormal;
@@ -315,7 +315,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
             uniform mat4 uLightVP;
             uniform mat4 uModel;
             uniform float uSkinned;
-            uniform mat4 uBones[64];
+            uniform mat4 uBones[48];
             void main() {
                 mat4 skin = mat4(1.0);
                 if (uSkinned > 0.5) {

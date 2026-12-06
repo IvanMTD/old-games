@@ -44,8 +44,8 @@ import org.lwjgl.PointerBuffer;
  */
 final class SkinnedModelData {
 
-    /** Больше 64 матриц не влезает в uniform-массив шейдера. */
-    static final int MAX_BONES = 64;
+    /** До 48 матриц: 48 × mat4 оставляет запас под остальные vertex-uniforms. */
+    static final int MAX_BONES = 48;
 
     private static final int MAX_WEIGHTS = 4;
     private static final double DEFAULT_TICKS_PER_SECOND = 25d;
