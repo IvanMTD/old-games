@@ -6,6 +6,9 @@ import ru.morgan.oldgames.core.render.UiRenderer;
 /** Кнопка-«табличка»: normal / hover / pressed / disabled, фокус с клавиатуры. */
 public final class UiButton extends UiNode {
 
+    private static final float MIN_TEXT_SIZE = 14f;
+    private static final float SIDE_PADDING = 14f;
+
     public enum Style {
         PRIMARY,
         SECONDARY,
@@ -95,7 +98,41 @@ public final class UiButton extends UiNode {
             ui.rectOutline(rect.x() - 3f, rect.y() - 3f, rect.width() + 6f, rect.height() + 6f,
                     2f, theme.focusRing());
         }
+        float textSize = fitSize(ui, label, this.textSize, rect.width());
+        String text = fitLabel(ui, label, textSize, rect.width() - SIDE_PADDING * 2f);
         float textY = rect.y() + (rect.height() - ui.lineHeight(textSize)) / 2f;
-        ui.text(label, rect.centerX(), textY, textSize, textColor, TextAlign.CENTER);
+        ui.text(text, rect.centerX(), textY, textSize, textColor, TextAlign.CENTER);
+    }
+
+    /** Уменьшает кегль, пока подпись не помещается в кнопку с боковыми полями. */
+    private static float fitSize(UiRenderer ui, String text, float requested, float width) {
+        if (text == null || text.isEmpty()) {
+            return requested;
+        }
+        float available = Math.max(1f, width - SIDE_PADDING * 2f);
+        float measured = ui.textWidth(text, requested);
+        if (measured <= available || measured <= 0f) {
+            return requested;
+        }
+        float scaled = requested * available / measured * 0.98f;
+        return Math.max(Math.min(MIN_TEXT_SIZE, requested), Math.min(requested, scaled));
+    }
+
+    /** Если даже минимальный кегль не влез, обрезает подпись многоточием. */
+    private static String fitLabel(UiRenderer ui, String text, float size, float available) {
+        if (text == null || text.isEmpty() || ui.textWidth(text, size) <= available) {
+            return text;
+        }
+        String ellipsis = "…";
+        float ellipsisWidth = ui.textWidth(ellipsis, size);
+        int end = text.length();
+        while (end > 0 && ui.textWidth(text.substring(0, end), size)
+                > available - ellipsisWidth) {
+            end--;
+        }
+        if (end <= 0) {
+            return ellipsis;
+        }
+        return text.substring(0, end).stripTrailing() + ellipsis;
     }
 }

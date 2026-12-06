@@ -26,12 +26,47 @@ public interface Renderer {
                  float halfX, float halfY, float halfZ,
                  float red, float green, float blue, float emissive);
 
+    /**
+     * Параллелепипед с материалом. Бэкенд может наложить на грань процедурную
+     * текстуру; {@code castsShadow=false} исключает объект из карты теней —
+     * так делают пол, стены и потолок, чтобы не гасить весь зал.
+     */
+    default void drawBox(float cx, float cy, float cz,
+                         float halfX, float halfY, float halfZ,
+                         float red, float green, float blue, float emissive,
+                         Material material, boolean castsShadow) {
+        drawBox(cx, cy, cz, halfX, halfY, halfZ, red, green, blue, emissive);
+    }
+
     void drawSphere(float cx, float cy, float cz, float radius,
                     float red, float green, float blue, float emissive);
+
+    /** Сфера с материалом. */
+    default void drawSphere(float cx, float cy, float cz, float radius,
+                            float red, float green, float blue, float emissive,
+                            Material material) {
+        drawSphere(cx, cy, cz, radius, red, green, blue, emissive);
+    }
 
     /** Цилиндр с осью Y, центр — {@code (cx, cy, cz)}. */
     void drawCylinder(float cx, float cy, float cz, float radius, float height,
                       float red, float green, float blue, float emissive);
+
+    /** Цилиндр с материалом; {@code castsShadow} — участие в карте теней. */
+    default void drawCylinder(float cx, float cy, float cz, float radius, float height,
+                              float red, float green, float blue, float emissive,
+                              Material material, boolean castsShadow) {
+        drawCylinder(cx, cy, cz, radius, height, red, green, blue, emissive);
+    }
+
+    /**
+     * Экранный (билборд) аддитивный спрайт в мировых координатах.
+     * {@code width}/{@code height} — полный размер в метрах, {@code alpha} — яркость.
+     */
+    default void drawSprite(float cx, float cy, float cz, float width, float height,
+                            Sprite sprite, float red, float green, float blue, float alpha) {
+        // Платформы без поддержки спрайтов просто пропускают эффект.
+    }
 
     /** Двумерный слой интерфейса поверх сцены. */
     UiRenderer ui();
