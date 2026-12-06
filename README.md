@@ -83,7 +83,7 @@ Gradle-проект так и не был подключён. В репозит�
 
 | Меню | Понг |
 |---|---|
-| ![Меню с канделябрами](docs/screenshots/candelabra/after/01-main-menu.png) | ![Понг с гномами в золотых доспехах](docs/screenshots/gnome-reference/after/05-pong.png) |
+| ![Меню с канделябрами](docs/screenshots/merged/after/01-main-menu.png) | ![Понг с канделябрами и гномами в золотых доспехах](docs/screenshots/merged/after/05-pong.png) |
 
 Текстуры берутся из CC0-наборов Poly Haven (albedo/normal/roughness/height,
 offset-parallax), окружение — CC0 HDRI. Напольный канделябр — CC0-модель
@@ -91,8 +91,9 @@ offset-parallax), окружение — CC0 HDRI. Напольный канде
 каждую свечу рисуются кодом. Крупные гномы-щитоносцы в Понге процедурные: по
 референсам собраны золотые доспехи и щит, фигура и анимация щита — из
 примитивов, гном стоит за краем стола и выставляет щит на поле. До/после и
-ограничения — [docs/screenshots/candelabra](docs/screenshots/candelabra/README.md)
-и [docs/screenshots/gnome-reference](docs/screenshots/gnome-reference/README.md),
+ограничения — [docs/screenshots/merged](docs/screenshots/merged/README.md),
+[docs/screenshots/candelabra](docs/screenshots/candelabra/README.md) и
+[docs/screenshots/gnome-reference](docs/screenshots/gnome-reference/README.md),
 лицензии — [assets/ATTRIBUTION.md](assets/ATTRIBUTION.md).
 
 ## Что уже есть

@@ -19,7 +19,7 @@
 | Понг | `core/game/pong` | 10 уровней, CCD-отскок, ИИ, HUD, счёт/порог, 2.5D-сцена |
 | Десктоп | `desktop/gl`, `DesktopWindow` | GLFW, OpenGL 3.3 core, PBR-материалы с normal/roughness/height-картами и параллаксом, карта теней, HDRI-окружение, модели `.mesh`, спрайты пламени, атлас шрифта с кириллицей, ввод |
 | Звук | `desktop/OpenAlAudio`, `desktop/audio/SoundBank` | OpenAL (LWJGL 3), процедурные эффекты и музыкальные петли, шины master/music/sfx |
-| Скриншоты | `--screenshot` | реальные кадры приложения в `docs/screenshots/m1`, `style-upgrade`, `pbr`, `gnome-fire`, `gnome-shields`, `gnome-reference` и `candelabra` |
+| Скриншоты | `--screenshot` | реальные кадры приложения в `docs/screenshots/m1`, `style-upgrade`, `pbr`, `gnome-fire`, `gnome-shields`, `gnome-reference`, `candelabra` и `merged` |
 
 ## 2. Осознанные отклонения M1
 
