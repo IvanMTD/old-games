@@ -3,11 +3,14 @@ package ru.morgan.oldgames.core.input;
 import java.util.Set;
 
 /**
- * Снимок ввода на кадр. Контракт зафиксирован в docs/01-architecture.md §7.
+ * Снимок ввода на шаг симуляции. Контракт зафиксирован в docs/01-architecture.md §7.
  *
  * <p>{@code pointerX}/{@code pointerY} — позиция указателя в нормализованных
  * координатах окна [0..1], начало — левый верхний угол. Перевод в dp делает UI-слой.
  * Ось {@code moveY} направлена вверх (положительное значение — вверх/вперёд).</p>
+ *
+ * <p>{@code pressed} — нажатия, накопившиеся с прошлого опроса; десктопный цикл
+ * опрашивает ввод на шаге, поэтому нажатие не теряется в кадре без шага.</p>
  */
 public record InputState(float moveX, float moveY, float pointerX, float pointerY,
                          boolean confirm, boolean cancel, boolean pause,

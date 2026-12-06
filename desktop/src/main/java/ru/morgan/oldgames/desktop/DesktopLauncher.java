@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.ObjDoubleConsumer;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.Set;
@@ -102,15 +104,26 @@ public final class DesktopLauncher {
             previousNanos = frameStart;
             app.tick();
             renderer.refreshViewport();
-            InputState input = window.pollInput();
             UiRenderer ui = renderer.ui();
-            double alpha = fixedStep.advance(frameTime,
-                    step -> app.screens().update(step, input, ui));
+            double alpha = advanceSteps(fixedStep, frameTime, window::pollInput,
+                    (input, step) -> app.screens().update(step, input, ui));
             app.screens().render(renderer, alpha);
             app.runPosted();
             window.swapBuffers();
             limitFps(app.settings().fpsLimit(), frameStart);
         }
+    }
+
+    /**
+     * Выполняет шаги фиксированного кадра, опрашивая ввод на каждом шаге.
+     * На дисплеях 120–165 Гц часть кадров не содержит шага симуляции; опрос
+     * раз в кадр терял бы в них одноразовое нажатие, а опрос на шаге доставляет
+     * его ровно один раз.
+     */
+    static double advanceSteps(FixedStep fixedStep, double frameTime,
+                               Supplier<InputState> pollInput,
+                               ObjDoubleConsumer<InputState> step) {
+        return fixedStep.advance(frameTime, dt -> step.accept(pollInput.get(), dt));
     }
 
     private static void limitFps(int limit, long frameStartNanos) {
