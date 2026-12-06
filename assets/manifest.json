@@ -45,15 +45,6 @@
       "license": "CC0-1.0"
     },
     {
-      "id": "model.garden_gnome",
-      "type": "model",
-      "path": "models/garden_gnome.mesh",
-      "texture": "models/garden_gnome_diffuse.jpg",
-      "source": "https://polyhaven.com/a/garden_gnome",
-      "author": "Poly Haven",
-      "license": "CC0-1.0"
-    },
-    {
       "id": "model.wooden_candlestick",
       "type": "model",
       "path": "models/wooden_candlestick.mesh",

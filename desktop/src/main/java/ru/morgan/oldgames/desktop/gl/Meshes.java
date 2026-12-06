@@ -92,8 +92,72 @@ final class Meshes {
         return new Data(vertices, indices);
     }
 
-    static Data cylinder(int segments) {
-        int ringVertices = (segments + 1) * 2;
+    /**
+     * Диск единичного радиуса и полутолщины 1: ось симметрии — X, обе крышки
+     * и боковая кромка с собственными нормалями. Так рисуется круглый щит.
+     */
+    static Data disc(int segments) {
+        int ring = segments + 1;
+        int frontCenter = ring * 2;
+        int backCenter = frontCenter + 1;
+        float[] vertices = new float[(ring * 2 + 2) * 6];
+        int vertex = 0;
+        for (int segment = 0; segment <= segments; segment++) {
+            double angle = 2d * Math.PI * segment / segments;
+            float y = (float) Math.cos(angle);
+            float z = (float) Math.sin(angle);
+            // Передняя крышка (+X).
+            vertices[vertex++] = 1f;
+            vertices[vertex++] = y;
+            vertices[vertex++] = z;
+            vertices[vertex++] = 1f;
+            vertices[vertex++] = 0f;
+            vertices[vertex++] = 0f;
+            // Задняя крышка (-X).
+            vertices[vertex++] = -1f;
+            vertices[vertex++] = y;
+            vertices[vertex++] = z;
+            vertices[vertex++] = -1f;
+            vertices[vertex++] = 0f;
+            vertices[vertex++] = 0f;
+        }
+        vertices[vertex++] = 1f;
+        vertices[vertex++] = 0f;
+        vertices[vertex++] = 0f;
+        vertices[vertex++] = 1f;
+        vertices[vertex++] = 0f;
+        vertices[vertex++] = 0f;
+        vertices[vertex++] = -1f;
+        vertices[vertex++] = 0f;
+        vertices[vertex++] = 0f;
+        vertices[vertex++] = -1f;
+        vertices[vertex++] = 0f;
+        vertices[vertex++] = 0f;
+
+        int[] indices = new int[segments * 12];
+        int cursor = 0;
+        for (int segment = 0; segment < segments; segment++) {
+            int front0 = segment * 2;
+            int back0 = front0 + 1;
+            int front1 = front0 + 2;
+            int back1 = back0 + 2;
+            indices[cursor++] = frontCenter;
+            indices[cursor++] = front0;
+            indices[cursor++] = front1;
+            indices[cursor++] = backCenter;
+            indices[cursor++] = back1;
+            indices[cursor++] = back0;
+            indices[cursor++] = front0;
+            indices[cursor++] = back0;
+            indices[cursor++] = front1;
+            indices[cursor++] = front1;
+            indices[cursor++] = back0;
+            indices[cursor++] = back1;
+        }
+        return new Data(vertices, indices);
+    }
+
+    static Data cylinder(int segments) {        int ringVertices = (segments + 1) * 2;
         int topCenter = ringVertices;
         int bottomCenter = ringVertices + 1;
         float[] vertices = new float[(ringVertices + 2) * 6];

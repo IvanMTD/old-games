@@ -60,6 +60,17 @@ public interface Renderer {
     }
 
     /**
+     * Круглый диск (щит) в плоскости YZ с нормалью по X. {@code radius} — радиус
+     * в метрах, {@code thickness} — полная толщина по X. Платформы без поддержки
+     * диска пропускают вызов.
+     */
+    default void drawDisc(float cx, float cy, float cz, float radius, float thickness,
+                          float red, float green, float blue, float emissive,
+                          Material material, boolean castsShadow) {
+        // Платформы без дисков рисуют щит другими примитивами.
+    }
+
+    /**
      * Экранный (билборд) аддитивный спрайт в мировых координатах.
      * {@code width}/{@code height} — полный размер в метрах, {@code alpha} — яркость.
      */

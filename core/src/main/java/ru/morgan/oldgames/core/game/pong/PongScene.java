@@ -12,9 +12,10 @@ import ru.morgan.oldgames.core.render.Renderer;
 import ru.morgan.oldgames.core.render.Sprite;
 
 /**
- * 2.5D-подача Понга: зал, ракетки-дощечки и огненный мяч. Мяч — раскалённое ядро
- * с аддитивным пламенем, ореолом и собственным точечным светом; за ним тянется
- * шлейф из затухающих искр.
+ * 2.5D-подача Понга: зал, гномы-щитоносцы вместо ракеток и огненный мяч. Щиты
+ * стоят на линии удара, покачиваются и делают короткий выпад, когда мяч
+ * отскакивает от гнома. Мяч — раскалённое ядро с пламенем и собственным светом;
+ * за ним тянется шлейф из затухающих искр.
  */
 final class PongScene {
 
@@ -23,6 +24,10 @@ final class PongScene {
     private static final float TRAIL_STEP = 0.10f;
     private static final int MAX_TRAIL = 72;
     private static final Vector3f BALL_COLOR = new Vector3f(1.0f, 0.55f, 0.16f);
+    /** Линия, на которой мяч касается ракетки: здесь же стоит плоскость щита. */
+    private static final float CONTACT_X = PongArena.PADDLE_X
+            - PongArena.PADDLE_HALF_THICKNESS - PongArena.BALL_RADIUS;
+    private static final float BASH_DECAY = 3.4f;
 
     private record TrailPoint(float x, float y, float z, double born) {
     }
@@ -34,32 +39,79 @@ final class PongScene {
     private boolean hasLast;
     private float lastX;
     private float lastY;
+    private boolean hasPreviousFrame;
+    private float previousBallX;
+    private double previousTime;
+    private float leftBash;
+    private float rightBash;
+    private float leftBashZ;
+    private float rightBashZ;
 
     void render(Renderer renderer, float ballX, float ballY,
                 float playerY, float aiY, float paddleHalfHeight, double timeSeconds) {
         hall.setupPongCamera();
         updateBallLight(ballX, ballY, timeSeconds);
         updateTrail(ballX, ballY, timeSeconds);
+        updateBash(ballX, ballY, timeSeconds);
         hall.draw(renderer, timeSeconds);
 
-        float halfHeight = Math.max(0.4f, paddleHalfHeight);
-        renderer.drawBox(-PongArena.PADDLE_X, PongArena.PADDLE_CENTER_Y, playerY,
-                PongArena.PADDLE_HALF_THICKNESS, 0.7f, halfHeight,
-                0.56f, 0.34f, 0.16f, 0.03f, Material.WOOD, true);
-        renderer.drawBox(PongArena.PADDLE_X, PongArena.PADDLE_CENTER_Y, aiY,
-                PongArena.PADDLE_HALF_THICKNESS, 0.7f, halfHeight,
-                0.46f, 0.16f, 0.13f, 0.03f, Material.WOOD_DARK, true);
-
-        // Гномы с фонарями стоят на столе за ракетками и смотрят в поле.
-        float gnomeHeight = Math.max(2.6f, paddleHalfHeight * 1.4f);
-        float bob = 0.05f * (float) Math.sin(timeSeconds * 7.0d);
-        renderer.drawModel("garden_gnome", -PongArena.PADDLE_X - 1.30f,
-                0.02f + bob, playerY, (float) Math.toRadians(90d), gnomeHeight);
-        renderer.drawModel("garden_gnome", PongArena.PADDLE_X + 1.30f,
-                0.02f - bob, aiY, (float) Math.toRadians(-90d), gnomeHeight);
+        // Вместо деревянных ракеток — гномы со щитами. Радиус щита повторяет
+        // высоту ракетки уровня, чтобы мяч визуально попадал в щит.
+        float shieldRadius = paddleHalfHeight + 0.15f;
+        PongGnome.draw(renderer, -1f, playerY, shieldRadius, leftBash, timeSeconds);
+        PongGnome.draw(renderer, 1f, aiY, shieldRadius, rightBash, timeSeconds);
+        drawBashSparks(renderer);
 
         drawTrail(renderer, timeSeconds);
         drawFireball(renderer, ballX, ballY, timeSeconds);
+    }
+
+    /** Короткая вспышка искр на кромке щита в момент отбивания. */
+    private void drawBashSparks(Renderer renderer) {
+        drawBashSpark(renderer, -1f, leftBash, leftBashZ);
+        drawBashSpark(renderer, 1f, rightBash, rightBashZ);
+    }
+
+    private void drawBashSpark(Renderer renderer, float side, float bash, float z) {
+        if (bash <= 0f) {
+            return;
+        }
+        float life = 1f - bash;
+        float x = side * (CONTACT_X + 0.20f);
+        for (int spark = 0; spark < 7; spark++) {
+            float angle = spark * 0.93f + 0.4f;
+            float spread = 0.36f + life * 0.80f;
+            renderer.drawSprite(
+                    x + side * spread * 0.15f,
+                    PongArena.BALL_CENTER_Y + (float) Math.sin(angle) * spread,
+                    z + (float) Math.cos(angle) * spread,
+                    0.10f, 0.10f, Sprite.GLOW,
+                    1.0f, 0.90f, 0.60f, 0.75f * bash);
+        }
+    }
+
+    /** Выпад щитом после отскока от соответствующего гнома. */
+    private void updateBash(float ballX, float ballY, double timeSeconds) {
+        float dt = hasPreviousFrame
+                ? (float) (timeSeconds - previousTime) : 0f;
+        dt = Math.max(0f, Math.min(0.1f, dt));
+        if (hasPreviousFrame) {
+            // Окно шире шага мяча за кадр (до ~0.38): после отскока мяч уже
+            // успевает отойти от плоскости щита, и узкое окно пропускало удар.
+            if (Math.abs(ballX - CONTACT_X) < 0.55f && ballX < previousBallX) {
+                rightBash = 1f;
+                rightBashZ = ballY;
+            }
+            if (Math.abs(ballX + CONTACT_X) < 0.55f && ballX > previousBallX) {
+                leftBash = 1f;
+                leftBashZ = ballY;
+            }
+        }
+        leftBash = Math.max(0f, leftBash - dt * BASH_DECAY);
+        rightBash = Math.max(0f, rightBash - dt * BASH_DECAY);
+        previousBallX = ballX;
+        previousTime = timeSeconds;
+        hasPreviousFrame = true;
     }
 
     private void updateBallLight(float ballX, float ballY, double timeSeconds) {
@@ -120,26 +172,26 @@ final class PongScene {
 
         // Ядро: тёмно-оранжевая сфера с сильной эмиссией.
         renderer.drawSphere(ballX, PongArena.BALL_CENTER_Y, ballY,
-                PongArena.BALL_RADIUS, 1.0f, 0.42f, 0.08f, 4.2f, Material.NONE);
+                PongArena.BALL_RADIUS, 1.0f, 0.45f, 0.10f, 2.8f, Material.NONE);
 
-        // Пламя вокруг ядра — чуть выше и шире самого мяча.
-        float width = 1.25f * flicker;
-        float height = 1.65f * flicker;
-        renderer.drawSprite(ballX, PongArena.BALL_CENTER_Y + 0.18f, ballY,
+        // Пламя вокруг ядра — коротким огненным венчиком, без длинного языка
+        // над мячом: он читался как отдельное свечение.
+        float width = 0.85f * flicker;
+        float height = 0.80f * flicker;
+        renderer.drawSprite(ballX, PongArena.BALL_CENTER_Y, ballY,
                 width, height, Sprite.FLAME, 1.0f, 0.50f, 0.13f, 0.92f);
-        renderer.drawSprite(ballX, PongArena.BALL_CENTER_Y + 0.10f, ballY,
+        renderer.drawSprite(ballX, PongArena.BALL_CENTER_Y - 0.02f, ballY,
                 width * 0.55f, height * 0.8f, Sprite.FLAME,
                 1.0f, 0.86f, 0.42f, 0.80f);
 
-        // Ореол и пара искр, вылетающих по ходу движения.
-        renderer.drawSprite(ballX, PongArena.BALL_CENTER_Y, ballY,
-                3.3f, 3.3f, Sprite.GLOW, 1.0f, 0.42f, 0.12f, 0.38f * flicker);
+        // Пара искр, вылетающих по ходу движения. Отдельного ореола вокруг мяча
+        // нет: он давал лишнее свечение поверх пламени.
         for (int i = 0; i < 4; i++) {
             float phase = (float) ((timeSeconds * 2.3d + i * 0.25d) % 1d);
             float angle = i * 1.7f + (float) timeSeconds * 4f;
             renderer.drawSprite(
                     ballX + (float) Math.cos(angle) * (0.25f + phase * 0.7f),
-                    PongArena.BALL_CENTER_Y + 0.15f + phase * 0.9f,
+                    PongArena.BALL_CENTER_Y + 0.15f + phase * 0.55f,
                     ballY + (float) Math.sin(angle) * (0.25f + phase * 0.7f),
                     0.10f, 0.10f, Sprite.GLOW,
                     1.0f, 0.60f, 0.18f, 0.7f * (1f - phase));

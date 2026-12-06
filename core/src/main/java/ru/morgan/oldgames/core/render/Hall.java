@@ -276,13 +276,14 @@ public final class Hall {
             float flicker = 0.82f + 0.10f * (float) Math.sin(t * 7.1d + phase)
                     + 0.08f * (float) Math.sin(t * 12.7d + phase * 2.3d);
 
-            // Световой ореол вокруг пламени.
-            renderer.drawSprite(x, TORCH_Y + 0.95f, z, 5.0f, 5.0f,
-                    Sprite.GLOW, 1.0f, 0.42f, 0.12f, 0.55f * flicker);
+            // Световой ореол вокруг пламени не рисуем: широкий аддитивный диск
+            // давал лишнее свечение над чашей. Пламя и искр достаточно.
 
             // Пламя: широкий внешний язык, тёплая середина и белое ядро.
-            float height = 2.55f + 0.20f * (float) Math.sin(t * 9.3d + phase);
-            float width = 1.35f + 0.12f * (float) Math.sin(t * 11.1d + phase);
+            // Высота подобрана под чашу канделябра: без длинного столба огня,
+            // который раньше уходил свечением вверх по стене.
+            float height = 1.15f + 0.10f * (float) Math.sin(t * 9.3d + phase);
+            float width = 0.62f + 0.05f * (float) Math.sin(t * 11.1d + phase);
             renderer.drawSprite(x, TORCH_Y + 0.10f + height * 0.5f, z,
                     width, height, Sprite.FLAME, 1.0f, 0.40f, 0.10f, 1.0f);
             renderer.drawSprite(x, TORCH_Y + 0.08f + height * 0.40f, z,
@@ -297,11 +298,11 @@ public final class Hall {
                 float life = (t * 0.45f + spark / 5f + i * 0.31f) % 1f;
                 float drift = (float) Math.sin(t * 1.9d + spark * 2.3d + phase);
                 renderer.drawSprite(
-                        x + drift * 0.30f * life,
-                        TORCH_Y + 0.45f + life * 2.1f,
-                        z + (float) Math.cos(t * 1.4d + spark + phase) * 0.24f * life,
-                        0.11f, 0.11f, Sprite.GLOW,
-                        1.0f, 0.52f, 0.15f, 0.85f * (1f - life));
+                        x + drift * 0.24f * life,
+                        TORCH_Y + 0.20f + life * 0.95f,
+                        z + (float) Math.cos(t * 1.4d + spark + phase) * 0.20f * life,
+                        0.08f, 0.08f, Sprite.GLOW,
+                        1.0f, 0.52f, 0.15f, 0.70f * (1f - life));
             }
         }
 

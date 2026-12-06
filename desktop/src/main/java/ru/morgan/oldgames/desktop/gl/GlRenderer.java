@@ -368,7 +368,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
     private enum MeshKind {
         CUBE,
         SPHERE,
-        CYLINDER
+        CYLINDER,
+        DISC
     }
 
     private static final class DrawCommand {
@@ -415,6 +416,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
     private final Mesh cube;
     private final Mesh sphere;
     private final Mesh cylinder;
+    private final Mesh disc;
     private final int shadowFbo;
     private final int shadowTexture;
 
@@ -484,6 +486,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
         this.cube = new Mesh(Meshes.cube());
         this.sphere = new Mesh(Meshes.sphere(18, 28));
         this.cylinder = new Mesh(Meshes.cylinder(28));
+        this.disc = new Mesh(Meshes.disc(32));
 
         this.shadowTexture = GL11.glGenTextures();
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, shadowTexture);
@@ -646,6 +649,15 @@ public final class GlRenderer implements Renderer, UiRenderer {
     }
 
     @Override
+    public void drawDisc(float cx, float cy, float cz, float radius, float thickness,
+                         float red, float green, float blue, float emissive,
+                         Material material, boolean castsShadow) {
+        model.identity().translate(cx, cy, cz)
+                .scale(thickness * 0.5f, radius, radius);
+        addCommand(MeshKind.DISC, red, green, blue, emissive, material, castsShadow);
+    }
+
+    @Override
     public void drawSprite(float cx, float cy, float cz, float width, float height,
                            Sprite sprite, float red, float green, float blue, float alpha) {
         if (spriteCount >= MAX_SPRITE_QUADS || alpha <= 0f) {
@@ -739,6 +751,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
             case CUBE -> cube;
             case SPHERE -> sphere;
             case CYLINDER -> cylinder;
+            case DISC -> disc;
         };
     }
 
@@ -1253,6 +1266,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
         cube.dispose();
         sphere.dispose();
         cylinder.dispose();
+        disc.dispose();
         textures.close();
         GL30.glDeleteFramebuffers(shadowFbo);
         GL11.glDeleteTextures(shadowTexture);

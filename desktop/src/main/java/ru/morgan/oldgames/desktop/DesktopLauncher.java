@@ -191,8 +191,14 @@ public final class DesktopLauncher {
             GameRun active = repository.findInProgressRuns(profile.id()).get(0);
             app.runs().resume(active.id()).join();
             app.screens().push(new PlayScreen(app));
+            // Отдельный кадр в момент выпада щитом: на нём видно, что гном
+            // отбивает мяч щитом, а не просто стоит за доской.
             pumpPlay(app, renderer, manualClock, 360, false);
             capture(window, outputDir.resolve("05-pong.png"));
+            // Кадр через 0,38 с после подачи: мяч отскакивает от правого щита,
+            // видны выпад щитом и искры на кромке.
+            pumpPlay(app, renderer, manualClock, 23, false);
+            capture(window, outputDir.resolve("05b-pong-bash.png"));
 
             pumpPlay(app, renderer, manualClock, 1, true);
             pump(app, renderer, manualClock, 3);
