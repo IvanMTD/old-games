@@ -17,11 +17,13 @@ dependencies {
     implementation("org.lwjgl:lwjgl:$lwjglVersion")
     implementation("org.lwjgl:lwjgl-glfw:$lwjglVersion")
     implementation("org.lwjgl:lwjgl-opengl:$lwjglVersion")
+    implementation("org.lwjgl:lwjgl-openal:$lwjglVersion")
     implementation("org.lwjgl:lwjgl-stb:$lwjglVersion")
 
     runtimeOnly("org.lwjgl:lwjgl:$lwjglVersion:$nativeClassifier")
     runtimeOnly("org.lwjgl:lwjgl-glfw:$lwjglVersion:$nativeClassifier")
     runtimeOnly("org.lwjgl:lwjgl-opengl:$lwjglVersion:$nativeClassifier")
+    runtimeOnly("org.lwjgl:lwjgl-openal:$lwjglVersion:$nativeClassifier")
     runtimeOnly("org.lwjgl:lwjgl-stb:$lwjglVersion:$nativeClassifier")
 
     implementation(libs.h2)

@@ -4,6 +4,7 @@ import ru.morgan.oldgames.core.App;
 import ru.morgan.oldgames.core.game.LevelConfig;
 import ru.morgan.oldgames.core.game.LevelOutcome;
 import ru.morgan.oldgames.core.input.InputState;
+import ru.morgan.oldgames.core.platform.Audio;
 import ru.morgan.oldgames.core.progress.GameSession;
 import ru.morgan.oldgames.core.progress.LevelReport;
 import ru.morgan.oldgames.core.progress.Verdict;
@@ -57,6 +58,7 @@ public final class PlayScreen implements Screen {
 
     @Override
     public void onShow() {
+        app.platform().audio().setMusic(Audio.MusicTrack.BATTLE);
         if (session == null) {
             startLevel();
         }
@@ -240,6 +242,7 @@ public final class PlayScreen implements Screen {
 
     @Override
     public void onExit() {
+        app.platform().audio().setMusic(Audio.MusicTrack.NONE);
         app.runs().leaveSession();
     }
 

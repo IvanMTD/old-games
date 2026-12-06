@@ -1,6 +1,7 @@
 package ru.morgan.oldgames.core.screens;
 
 import ru.morgan.oldgames.core.App;
+import ru.morgan.oldgames.core.platform.Audio;
 import ru.morgan.oldgames.core.render.TextAlign;
 import ru.morgan.oldgames.core.save.SaveFailures;
 import ru.morgan.oldgames.core.screen.UiScreen;
@@ -20,6 +21,7 @@ public final class MainMenuScreen extends UiScreen {
 
     @Override
     public void onShow() {
+        app.platform().audio().setMusic(Audio.MusicTrack.MENU);
         refresh();
     }
 

@@ -8,16 +8,15 @@ import ru.morgan.oldgames.core.platform.Audio;
 import ru.morgan.oldgames.core.platform.Clock;
 import ru.morgan.oldgames.core.platform.DisplaySettings;
 import ru.morgan.oldgames.core.platform.Platform;
-import ru.morgan.oldgames.core.platform.SilentAudio;
 import ru.morgan.oldgames.core.platform.Storage;
 import ru.morgan.oldgames.core.platform.SystemClock;
 
-/** Десктопная платформа: каталог данных, монотонные часы, окно и звук-заглушка. */
+/** Десктопная платформа: каталог данных, монотонные часы, окно и OpenAL-звук. */
 public final class DesktopPlatform implements Platform {
 
     private final Path dataDir;
     private final Clock clock;
-    private final Audio audio = new SilentAudio();
+    private final Audio audio = new OpenAlAudio();
     private final Storage storage;
 
     private DesktopWindow window;
