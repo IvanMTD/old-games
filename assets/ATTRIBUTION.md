@@ -11,6 +11,7 @@
 | Металл | `textures/metal/*.jpg` | [Metal Plate](https://polyhaven.com/a/metal_plate) | CC0-1.0 | уменьшено до 512², JPG q90 |
 | Окружение (HDRI) | `env/castle_zavelstein_cellar_1k.hdr` | [Castle Zavelstein Cellar](https://polyhaven.com/a/castle_zavelstein_cellar) | CC0-1.0 | без изменений, 1K |
 | Напольный канделябр | `models/brass_candelabra.mesh`, `models/brass_candelabra_diffuse.jpg` | [Brass Candleholders](https://polyhaven.com/a/brass_candleholders) | CC0-1.0 | из набора выделен узел `brass_candleholder_02` и материал `brass_candleholders_02` (латунь без встроенных свечей), glTF → `.mesh`, текстура 512² |
+| Гном-щитоносец (скелетная анимация) | `models/gnome_guard.glb` | [KayKit Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) — модель `Knight.glb` | CC0-1.0 | модель загружается в рантайме через Assimp; в игре играет роль гнома-щитоносца, доспех тонирован в золото материалом рендерера |
 
 > Внешняя модель — только латунная стойка с тремя рожками. Воск, фитили, пламя и
 > точечные источники света рисуются кодом, поэтому свечи можно ставить точно в
@@ -20,9 +21,9 @@
 
 Пламя, ореол, искры, шрифтовой атлас и фолбэки материалов рисуются кодом
 (`desktop/gl/Textures.java`) и не требуют внешних лицензий. Гномы-щитоносцы в
-Понге тоже процедурные: фигура, доспехи и круглый щит собраны из примитивов
-ядра (`core/game/pong/PongGnome.java`), внешняя модель гнома из поставки
-удалена.
+Понге используют CC0-модель рыцаря KayKit (скелет, клипы `Idle` и `Block_Hit`,
+Assimp); если файла нет или платформа не поддерживает скиннинг, включается
+прежняя процедурная фигура (`core/game/pong/PongGnome.java`).
 
 ## Как получены модели
 
@@ -33,3 +34,8 @@ node tools/gltf-to-mesh.mjs brass_candleholders_1k.gltf assets/models/brass_cand
 Последние два аргумента — имя узла и имя материала: в наборе Poly Haven лежат
 три разных канделябра одной сцены. Исходный glTF и текстуры скачиваются со
 страницы модели; исходная лицензия — там же.
+
+Скелетная модель `gnome_guard.glb` — это `Characters/gltf/Knight.glb` из
+публичного репозитория KayKit; она читается Assimp прямо в рантайме и не
+проходит офлайн-конвертацию. В наборе 76 клипов, рендерер использует `Idle` и
+`Block_Hit`.

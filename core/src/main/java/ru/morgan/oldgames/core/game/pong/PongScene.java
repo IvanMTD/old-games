@@ -58,8 +58,11 @@ final class PongScene {
         // Вместо деревянных ракеток — гномы со щитами. Радиус щита повторяет
         // высоту ракетки уровня, чтобы мяч визуально попадал в щит.
         float shieldRadius = paddleHalfHeight + 0.15f;
-        PongGnome.draw(renderer, -1f, playerY, shieldRadius, leftBash, timeSeconds);
-        PongGnome.draw(renderer, 1f, aiY, shieldRadius, rightBash, timeSeconds);
+        boolean animated = renderer.hasAnimatedModel(PongGnome.MODEL_ID);
+        PongGnome.draw(renderer, -1f, playerY, shieldRadius, leftBash, timeSeconds,
+                animated);
+        PongGnome.draw(renderer, 1f, aiY, shieldRadius, rightBash, timeSeconds,
+                animated);
         drawBashSparks(renderer);
 
         drawTrail(renderer, timeSeconds);

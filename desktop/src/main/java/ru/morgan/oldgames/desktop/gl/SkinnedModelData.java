@@ -1,0 +1,601 @@
+package ru.morgan.oldgames.desktop.gl;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.file.Path;
+import java.nio.IntBuffer;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.lwjgl.assimp.AIAnimation;
+import org.lwjgl.assimp.AIBone;
+import org.lwjgl.assimp.AIFace;
+import org.lwjgl.assimp.AIMaterial;
+import org.lwjgl.assimp.AIMatrix4x4;
+import org.lwjgl.assimp.AIMesh;
+import org.lwjgl.assimp.AINode;
+import org.lwjgl.assimp.AINodeAnim;
+import org.lwjgl.assimp.AIQuatKey;
+import org.lwjgl.assimp.AIScene;
+import org.lwjgl.assimp.AIString;
+import org.lwjgl.assimp.AITexel;
+import org.lwjgl.assimp.AITexture;
+import org.lwjgl.assimp.AIVector3D;
+import org.lwjgl.assimp.AIVectorKey;
+import org.lwjgl.assimp.AIVertexWeight;
+import org.lwjgl.assimp.Assimp;
+import org.lwjgl.PointerBuffer;
+
+/**
+ * CPU-часть скелетной модели: Assimp читает glTF/FBX/GLB, а сюда копируются
+ * вершины с весами костей, иерархия узлов и клипы. OpenGL-ресурсы создаёт
+ * {@link SkinnedModel}; этот класс можно проверять без графического контекста.
+ *
+ * <p>Скиннинг считается на CPU в {@link #evaluate}: для каждой кости
+ * {@code globalInverse * nodeGlobal * offset}. Готовые матрицы уходят в
+ * вершинный шейдер одним массивом {@code uBones}.</p>
+ */
+final class SkinnedModelData {
+
+    /** Больше 64 матриц не влезает в uniform-массив шейдера. */
+    static final int MAX_BONES = 64;
+
+    private static final int MAX_WEIGHTS = 4;
+    private static final double DEFAULT_TICKS_PER_SECOND = 25d;
+
+    private final List<MeshData> meshes;
+    private final List<BoneData> bones;
+    private final List<NodeData> nodes;
+    private final Map<String, Clip> clips;
+    private final Matrix4f rootInverse;
+    private final float minY;
+    private final float maxY;
+    private final float centerX;
+    private final float centerZ;
+
+    private final Matrix4f[] local;
+    private final Matrix4f[] global;
+    private final Matrix4f[] boneMatrices;
+
+    private SkinnedModelData(List<MeshData> meshes, List<BoneData> bones,
+                             List<NodeData> nodes, Map<String, Clip> clips,
+                             Matrix4f rootInverse, float minY, float maxY,
+                             float centerX, float centerZ) {
+        this.meshes = List.copyOf(meshes);
+        this.bones = List.copyOf(bones);
+        this.nodes = List.copyOf(nodes);
+        this.clips = Map.copyOf(clips);
+        this.rootInverse = new Matrix4f(rootInverse);
+        this.minY = minY;
+        this.maxY = maxY;
+        this.centerX = centerX;
+        this.centerZ = centerZ;
+        this.local = new Matrix4f[nodes.size()];
+        this.global = new Matrix4f[nodes.size()];
+        for (int i = 0; i < nodes.size(); i++) {
+            local[i] = new Matrix4f();
+            global[i] = new Matrix4f();
+        }
+        this.boneMatrices = new Matrix4f[bones.size()];
+        for (int i = 0; i < bones.size(); i++) {
+            boneMatrices[i] = new Matrix4f();
+        }
+    }
+
+    static SkinnedModelData load(Path path) throws IOException {
+        String source = path.toAbsolutePath().toString();
+        int flags = Assimp.aiProcess_Triangulate
+                | Assimp.aiProcess_FlipUVs
+                | Assimp.aiProcess_GenSmoothNormals
+                | Assimp.aiProcess_LimitBoneWeights;
+        AIScene scene = Assimp.aiImportFile(source, flags);
+        if (scene == null) {
+            throw new IOException("Assimp не открыл модель " + path + ": "
+                    + Assimp.aiGetErrorString());
+        }
+        try {
+            return copy(scene, path);
+        } finally {
+            Assimp.aiReleaseImport(scene);
+        }
+    }
+
+    private static SkinnedModelData copy(AIScene scene, Path path) throws IOException {
+        List<NodeData> nodes = new ArrayList<>();
+        Map<String, Integer> nodeByName = new HashMap<>();
+        addNode(scene.mRootNode(), -1, nodes, nodeByName);
+        if (nodes.isEmpty()) {
+            throw new IOException("В модели нет узлов: " + path);
+        }
+
+        List<MeshData> meshes = new ArrayList<>();
+        List<BoneData> bones = new ArrayList<>();
+        Map<String, Integer> boneByName = new HashMap<>();
+        float minX = Float.POSITIVE_INFINITY;
+        float minY = Float.POSITIVE_INFINITY;
+        float minZ = Float.POSITIVE_INFINITY;
+        float maxX = Float.NEGATIVE_INFINITY;
+        float maxY = Float.NEGATIVE_INFINITY;
+        float maxZ = Float.NEGATIVE_INFINITY;
+
+        PointerBuffer meshPointers = scene.mMeshes();
+        for (int meshIndex = 0; meshIndex < scene.mNumMeshes(); meshIndex++) {
+            AIMesh mesh = AIMesh.create(meshPointers.get(meshIndex));
+            if (mesh.mNumBones() == 0 || mesh.mNumVertices() == 0) {
+                // Аксессуары (оружие, щиты) не привязаны к скелету.
+                continue;
+            }
+            int vertexCount = mesh.mNumVertices();
+            AIVector3D.Buffer positions = mesh.mVertices();
+            AIVector3D.Buffer normals = mesh.mNormals();
+            AIVector3D.Buffer uvs = mesh.mTextureCoords(0);
+
+            float[] vertices = new float[vertexCount * 8];
+            float[] weights = new float[vertexCount * MAX_WEIGHTS];
+            int[] boneIds = new int[vertexCount * MAX_WEIGHTS];
+            int[] filled = new int[vertexCount];
+
+            PointerBuffer bonePointers = mesh.mBones();
+            for (int boneIndex = 0; boneIndex < mesh.mNumBones(); boneIndex++) {
+                AIBone bone = AIBone.create(bonePointers.get(boneIndex));
+                String name = bone.mName().dataString();
+                int globalBone = boneByName.computeIfAbsent(name, ignored -> {
+                    Integer node = nodeByName.get(name);
+                    bones.add(new BoneData(node == null ? -1 : node,
+                            matrix(bone.mOffsetMatrix())));
+                    return bones.size() - 1;
+                });
+                AIVertexWeight.Buffer boneWeights = bone.mWeights();
+                for (int weightIndex = 0; weightIndex < bone.mNumWeights(); weightIndex++) {
+                    AIVertexWeight weight = boneWeights.get(weightIndex);
+                    int vertex = weight.mVertexId();
+                    if (vertex < 0 || vertex >= vertexCount
+                            || filled[vertex] >= MAX_WEIGHTS) {
+                        continue;
+                    }
+                    int slot = filled[vertex]++;
+                    int offset = vertex * MAX_WEIGHTS + slot;
+                    boneIds[offset] = globalBone;
+                    weights[offset] = weight.mWeight();
+                }
+            }
+            if (bones.size() > MAX_BONES) {
+                throw new IOException("Слишком много костей: " + bones.size()
+                        + " (максимум " + MAX_BONES + ") в " + path);
+            }
+
+            for (int vertex = 0; vertex < vertexCount; vertex++) {
+                AIVector3D position = positions.get(vertex);
+                float x = position.x();
+                float y = position.y();
+                float z = position.z();
+                int vertexOffset = vertex * 8;
+                vertices[vertexOffset] = x;
+                vertices[vertexOffset + 1] = y;
+                vertices[vertexOffset + 2] = z;
+                if (normals != null) {
+                    AIVector3D normal = normals.get(vertex);
+                    vertices[vertexOffset + 3] = normal.x();
+                    vertices[vertexOffset + 4] = normal.y();
+                    vertices[vertexOffset + 5] = normal.z();
+                } else {
+                    vertices[vertexOffset + 4] = 1f;
+                }
+                if (uvs != null) {
+                    AIVector3D uv = uvs.get(vertex);
+                    vertices[vertexOffset + 6] = uv.x();
+                    vertices[vertexOffset + 7] = uv.y();
+                }
+                minX = Math.min(minX, x);
+                minY = Math.min(minY, y);
+                minZ = Math.min(minZ, z);
+                maxX = Math.max(maxX, x);
+                maxY = Math.max(maxY, y);
+                maxZ = Math.max(maxZ, z);
+
+                normalizeWeights(weights, boneIds, vertex);
+            }
+
+            int[] indices = copyIndices(mesh);
+            if (indices.length == 0) {
+                continue;
+            }
+            TextureData texture = texture(scene, mesh.mMaterialIndex(), path);
+            meshes.add(new MeshData(vertices, weights, boneIds, indices, texture));
+        }
+        if (meshes.isEmpty()) {
+            throw new IOException("В модели нет мешей со скелетом: " + path);
+        }
+
+        Map<String, Clip> clips = new LinkedHashMap<>();
+        PointerBuffer animationPointers = scene.mAnimations();
+        for (int index = 0; index < scene.mNumAnimations(); index++) {
+            AIAnimation animation = AIAnimation.create(animationPointers.get(index));
+            Clip clip = copyClip(animation, nodeByName);
+            if (clip != null) {
+                clips.putIfAbsent(clip.name(), clip);
+            }
+        }
+
+        Matrix4f rootInverse = matrix(scene.mRootNode().mTransformation()).invert();
+        return new SkinnedModelData(meshes, bones, nodes, clips, rootInverse,
+                minY, maxY, (minX + maxX) * 0.5f, (minZ + maxZ) * 0.5f);
+    }
+
+    private static void normalizeWeights(float[] weights, int[] boneIds, int vertex) {
+        int offset = vertex * MAX_WEIGHTS;
+        float sum = 0f;
+        for (int slot = 0; slot < MAX_WEIGHTS; slot++) {
+            if (weights[offset + slot] > 0f) {
+                sum += weights[offset + slot];
+            }
+        }
+        if (sum <= 1e-6f) {
+            weights[offset] = 1f;
+            boneIds[offset] = 0;
+            return;
+        }
+        float inverse = 1f / sum;
+        for (int slot = 0; slot < MAX_WEIGHTS; slot++) {
+            weights[offset + slot] *= inverse;
+        }
+    }
+
+    private static int[] copyIndices(AIMesh mesh) {
+        AIFace.Buffer faces = mesh.mFaces();
+        int[] indices = new int[mesh.mNumFaces() * 3];
+        int count = 0;
+        for (int faceIndex = 0; faceIndex < mesh.mNumFaces(); faceIndex++) {
+            AIFace face = faces.get(faceIndex);
+            if (face.mNumIndices() != 3) {
+                continue;
+            }
+            IntBuffer faceIndices = face.mIndices();
+            indices[count++] = faceIndices.get(0);
+            indices[count++] = faceIndices.get(1);
+            indices[count++] = faceIndices.get(2);
+        }
+        int[] result = new int[count];
+        System.arraycopy(indices, 0, result, 0, count);
+        return result;
+    }
+
+    private static TextureData texture(AIScene scene, int materialIndex, Path modelPath) {
+        if (materialIndex < 0 || materialIndex >= scene.mNumMaterials()) {
+            return null;
+        }
+        AIMaterial material = AIMaterial.create(scene.mMaterials().get(materialIndex));
+        try (AIString texturePath = AIString.calloc()) {
+            int result = Assimp.aiGetMaterialTexture(material,
+                    Assimp.aiTextureType_DIFFUSE, 0, texturePath,
+                    new int[1], new int[1], new float[1],
+                    new int[1], new int[1], new int[1]);
+            if (result != Assimp.aiReturn_SUCCESS || texturePath.length() == 0) {
+                return null;
+            }
+            String name = texturePath.dataString();
+            if (name.startsWith("*")) {
+                int textureIndex = Integer.parseInt(name.substring(1));
+                if (textureIndex < 0 || textureIndex >= scene.mNumTextures()) {
+                    return null;
+                }
+                AITexture texture = AITexture.create(
+                        scene.mTextures().get(textureIndex));
+                return embeddedTexture(texture, textureIndex);
+            }
+            Path resolved = modelPath.toAbsolutePath().getParent().resolve(name);
+            return new TextureData(resolved.toString(), null, resolved, 0, 0, null);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private static TextureData embeddedTexture(AITexture texture, int index) {
+        if (texture.mHeight() == 0) {
+            ByteBuffer compressed = texture.pcDataCompressed();
+            byte[] bytes = new byte[compressed.remaining()];
+            compressed.duplicate().get(bytes);
+            return new TextureData("embedded:" + index, bytes, null, 0, 0, null);
+        }
+        int width = texture.mWidth();
+        int height = texture.mHeight();
+        int[] pixels = new int[width * height];
+        AITexel.Buffer texels = texture.pcData();
+        for (int pixel = 0; pixel < pixels.length; pixel++) {
+            AITexel texel = texels.get(pixel);
+            pixels[pixel] = (texel.a() & 0xFF) << 24
+                    | (texel.r() & 0xFF) << 16
+                    | (texel.g() & 0xFF) << 8
+                    | (texel.b() & 0xFF);
+        }
+        return new TextureData("embedded:" + index, null, null, width, height, pixels);
+    }
+
+    private static Clip copyClip(AIAnimation animation, Map<String, Integer> nodeByName) {
+        if (animation.mNumChannels() == 0) {
+            return null;
+        }
+        double ticks = animation.mTicksPerSecond();
+        if (ticks <= 0d) {
+            ticks = DEFAULT_TICKS_PER_SECOND;
+        }
+        double duration = animation.mDuration() / ticks;
+        List<Channel> channels = new ArrayList<>();
+        PointerBuffer channelPointers = animation.mChannels();
+        for (int index = 0; index < animation.mNumChannels(); index++) {
+            AINodeAnim channel = AINodeAnim.create(channelPointers.get(index));
+            Integer node = nodeByName.get(channel.mNodeName().dataString());
+            if (node == null) {
+                continue;
+            }
+            VectorKey[] translations = copyVectorKeys(channel.mPositionKeys(), ticks);
+            QuatKey[] rotations = copyQuatKeys(channel.mRotationKeys(), ticks);
+            VectorKey[] scales = copyVectorKeys(channel.mScalingKeys(), ticks);
+            if (translations.length == 0 && rotations.length == 0 && scales.length == 0) {
+                continue;
+            }
+            channels.add(new Channel(node, translations, rotations, scales));
+        }
+        if (channels.isEmpty()) {
+            return null;
+        }
+        String name = animation.mName().dataString();
+        return new Clip(name.isBlank() ? "clip" : name,
+                (float) Math.max(0.001d, duration), channels.toArray(Channel[]::new));
+    }
+
+    private static VectorKey[] copyVectorKeys(AIVectorKey.Buffer keys, double ticks) {
+        if (keys == null) {
+            return new VectorKey[0];
+        }
+        VectorKey[] result = new VectorKey[keys.remaining()];
+        for (int index = 0; index < result.length; index++) {
+            AIVectorKey key = keys.get(index);
+            AIVector3D value = key.mValue();
+            result[index] = new VectorKey((float) (key.mTime() / ticks),
+                    value.x(), value.y(), value.z());
+        }
+        return result;
+    }
+
+    private static QuatKey[] copyQuatKeys(AIQuatKey.Buffer keys, double ticks) {
+        if (keys == null) {
+            return new QuatKey[0];
+        }
+        QuatKey[] result = new QuatKey[keys.remaining()];
+        for (int index = 0; index < result.length; index++) {
+            AIQuatKey key = keys.get(index);
+            result[index] = new QuatKey((float) (key.mTime() / ticks),
+                    key.mValue().x(), key.mValue().y(), key.mValue().z(),
+                    key.mValue().w());
+        }
+        return result;
+    }
+
+    private static int addNode(AINode node, int parent, List<NodeData> nodes,
+                               Map<String, Integer> nodeByName) {
+        int index = nodes.size();
+        Matrix4f localMatrix = matrix(node.mTransformation());
+        Vector3f translation = localMatrix.getTranslation(new Vector3f());
+        Quaternionf rotation = localMatrix.getUnnormalizedRotation(new Quaternionf());
+        Vector3f scale = localMatrix.getScale(new Vector3f());
+        String name = node.mName().dataString();
+        nodes.add(new NodeData(parent, translation, rotation, scale));
+        nodeByName.putIfAbsent(name, index);
+        PointerBuffer children = node.mChildren();
+        for (int child = 0; child < node.mNumChildren(); child++) {
+            addNode(AINode.create(children.get(child)), index, nodes, nodeByName);
+        }
+        return index;
+    }
+
+    private static Matrix4f matrix(AIMatrix4x4 source) {
+        return new Matrix4f(
+                source.a1(), source.b1(), source.c1(), source.d1(),
+                source.a2(), source.b2(), source.c2(), source.d2(),
+                source.a3(), source.b3(), source.c3(), source.d3(),
+                source.a4(), source.b4(), source.c4(), source.d4());
+    }
+
+    List<MeshData> meshes() {
+        return meshes;
+    }
+
+    int boneCount() {
+        return bones.size();
+    }
+
+    Set<String> clipNames() {
+        return clips.keySet();
+    }
+
+    Clip clip(String name) {
+        return name == null ? null : clips.get(name);
+    }
+
+    Clip firstClip() {
+        return clips.isEmpty() ? null : clips.values().iterator().next();
+    }
+
+    float height() {
+        return maxY - minY;
+    }
+
+    float minY() {
+        return minY;
+    }
+
+    float centerX() {
+        return centerX;
+    }
+
+    float centerZ() {
+        return centerZ;
+    }
+
+    /**
+     * Считает матрицы костей на момент {@code timeSeconds} и складывает их в
+     * {@code out} (по 16 float на кость, column-major). {@code out} должен быть
+     * не короче {@code boneCount() * 16}.
+     */
+    void evaluate(Clip clip, double timeSeconds, float[] out) {
+        float time = clip == null ? 0f : (float) (timeSeconds % clip.duration());
+        for (int index = 0; index < nodes.size(); index++) {
+            NodeData node = nodes.get(index);
+            Vector3f translation = new Vector3f(node.translation());
+            Quaternionf rotation = new Quaternionf(node.rotation());
+            Vector3f scale = new Vector3f(node.scale());
+            if (clip != null) {
+                Channel channel = clip.channel(index);
+                if (channel != null) {
+                    sampleVector(channel.translations(), time, translation);
+                    sampleRotation(channel.rotations(), time, rotation);
+                    sampleVector(channel.scales(), time, scale);
+                }
+            }
+            local[index].translationRotateScale(translation, rotation, scale);
+        }
+        for (int index = 0; index < nodes.size(); index++) {
+            int parent = nodes.get(index).parent();
+            if (parent < 0) {
+                global[index].set(local[index]);
+            } else {
+                global[index].set(global[parent]).mul(local[index]);
+            }
+        }
+        for (int bone = 0; bone < bones.size(); bone++) {
+            BoneData data = bones.get(bone);
+            if (data.node() < 0) {
+                boneMatrices[bone].identity();
+            } else {
+                boneMatrices[bone].set(rootInverse)
+                        .mul(global[data.node()])
+                        .mul(data.offset());
+            }
+            boneMatrices[bone].get(out, bone * 16);
+        }
+    }
+
+    private static void sampleVector(VectorKey[] keys, float time, Vector3f out) {
+        if (keys.length == 0) {
+            return;
+        }
+        if (time <= keys[0].time()) {
+            out.set(keys[0].x(), keys[0].y(), keys[0].z());
+            return;
+        }
+        int last = keys.length - 1;
+        if (time >= keys[last].time()) {
+            out.set(keys[last].x(), keys[last].y(), keys[last].z());
+            return;
+        }
+        int low = 0;
+        int high = last;
+        while (high - low > 1) {
+            int middle = (low + high) >>> 1;
+            if (keys[middle].time() <= time) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        VectorKey from = keys[low];
+        VectorKey to = keys[high];
+        float span = to.time() - from.time();
+        float alpha = span <= 0f ? 0f : (time - from.time()) / span;
+        out.set(from.x() + (to.x() - from.x()) * alpha,
+                from.y() + (to.y() - from.y()) * alpha,
+                from.z() + (to.z() - from.z()) * alpha);
+    }
+
+    private static void sampleRotation(QuatKey[] keys, float time, Quaternionf out) {
+        if (keys.length == 0) {
+            return;
+        }
+        if (time <= keys[0].time()) {
+            out.set(keys[0].x(), keys[0].y(), keys[0].z(), keys[0].w()).normalize();
+            return;
+        }
+        int last = keys.length - 1;
+        if (time >= keys[last].time()) {
+            out.set(keys[last].x(), keys[last].y(), keys[last].z(),
+                    keys[last].w()).normalize();
+            return;
+        }
+        int low = 0;
+        int high = last;
+        while (high - low > 1) {
+            int middle = (low + high) >>> 1;
+            if (keys[middle].time() <= time) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        QuatKey from = keys[low];
+        QuatKey to = keys[high];
+        float span = to.time() - from.time();
+        float alpha = span <= 0f ? 0f : (time - from.time()) / span;
+        out.set(from.x(), from.y(), from.z(), from.w())
+                .slerp(new Quaternionf(to.x(), to.y(), to.z(), to.w()), alpha)
+                .normalize();
+    }
+
+    record MeshData(float[] vertices, float[] weights, int[] boneIds, int[] indices,
+                    TextureData texture) {
+    }
+
+    record TextureData(String id, byte[] encoded, Path path, int width, int height,
+                       int[] pixels) {
+    }
+
+    record BoneData(int node, Matrix4f offset) {
+    }
+
+    record NodeData(int parent, Vector3f translation,
+                    Quaternionf rotation, Vector3f scale) {
+    }
+
+    record VectorKey(float time, float x, float y, float z) {
+    }
+
+    record QuatKey(float time, float x, float y, float z, float w) {
+    }
+
+    record Channel(int node, VectorKey[] translations, QuatKey[] rotations,
+                   VectorKey[] scales) {
+    }
+
+    static final class Clip {
+        private final String name;
+        private final float duration;
+        private final Map<Integer, Channel> byNode = new HashMap<>();
+
+        Clip(String name, float duration, Channel[] channels) {
+            this.name = name;
+            this.duration = duration;
+            for (Channel channel : channels) {
+                byNode.put(channel.node(), channel);
+            }
+        }
+
+        String name() {
+            return name;
+        }
+
+        float duration() {
+            return duration;
+        }
+
+        Channel channel(int node) {
+            return byNode.get(node);
+        }
+    }
+}

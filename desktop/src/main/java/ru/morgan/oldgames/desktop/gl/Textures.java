@@ -88,6 +88,11 @@ final class Textures implements AutoCloseable {
         return maps(material).albedo();
     }
 
+    /** Белая 1×1 текстура для мешей без material-карты. */
+    int white() {
+        return white;
+    }
+
     int normal(Material material) {
         return maps(material).normal();
     }

@@ -8,6 +8,7 @@ import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.logging.Logger;
 import java.util.Map;
 
 import org.joml.Matrix4f;
@@ -42,6 +43,7 @@ import ru.morgan.oldgames.desktop.DesktopWindow;
  */
 public final class GlRenderer implements Renderer, UiRenderer {
 
+    private static final Logger LOG = Logger.getLogger(GlRenderer.class.getName());
     private static final int MAX_UI_VERTICES = 65_536;
     private static final int MAX_SPRITE_QUADS = 4096;
     private static final int SHADOW_SIZE = 2048;
@@ -51,11 +53,15 @@ public final class GlRenderer implements Renderer, UiRenderer {
             layout(location = 0) in vec3 aPos;
             layout(location = 1) in vec3 aNormal;
             layout(location = 2) in vec2 aUv;
+            layout(location = 3) in vec4 aBoneIds;
+            layout(location = 4) in vec4 aWeights;
 
             uniform mat4 uProj;
             uniform mat4 uView;
             uniform mat4 uModel;
             uniform mat4 uLightVP;
+            uniform float uSkinned;
+            uniform mat4 uBones[64];
 
             out vec3 vWorld;
             out vec3 vNormal;
@@ -63,9 +69,16 @@ public final class GlRenderer implements Renderer, UiRenderer {
             out vec4 vLightClip;
 
             void main() {
-                vec4 world = uModel * vec4(aPos, 1.0);
+                mat4 skin = mat4(1.0);
+                if (uSkinned > 0.5) {
+                    skin = uBones[int(aBoneIds.x)] * aWeights.x
+                         + uBones[int(aBoneIds.y)] * aWeights.y
+                         + uBones[int(aBoneIds.z)] * aWeights.z
+                         + uBones[int(aBoneIds.w)] * aWeights.w;
+                }
+                vec4 world = uModel * skin * vec4(aPos, 1.0);
                 vWorld = world.xyz;
-                mat3 normalMatrix = transpose(inverse(mat3(uModel)));
+                mat3 normalMatrix = transpose(inverse(mat3(uModel) * mat3(skin)));
                 vNormal = normalize(normalMatrix * aNormal);
                 vUv = aUv;
                 vLightClip = uLightVP * world;
@@ -297,10 +310,21 @@ public final class GlRenderer implements Renderer, UiRenderer {
     private static final String VERTEX_DEPTH = """
             #version 330 core
             layout(location = 0) in vec3 aPos;
+            layout(location = 3) in vec4 aBoneIds;
+            layout(location = 4) in vec4 aWeights;
             uniform mat4 uLightVP;
             uniform mat4 uModel;
+            uniform float uSkinned;
+            uniform mat4 uBones[64];
             void main() {
-                gl_Position = uLightVP * uModel * vec4(aPos, 1.0);
+                mat4 skin = mat4(1.0);
+                if (uSkinned > 0.5) {
+                    skin = uBones[int(aBoneIds.x)] * aWeights.x
+                         + uBones[int(aBoneIds.y)] * aWeights.y
+                         + uBones[int(aBoneIds.z)] * aWeights.z
+                         + uBones[int(aBoneIds.w)] * aWeights.w;
+                }
+                gl_Position = uLightVP * uModel * skin * vec4(aPos, 1.0);
             }
             """;
 
@@ -401,6 +425,13 @@ public final class GlRenderer implements Renderer, UiRenderer {
         private final Matrix4f model = new Matrix4f();
     }
 
+    private static final class AnimatedCommand {
+        private String id;
+        private String clip;
+        private double time;
+        private final Matrix4f model = new Matrix4f();
+    }
+
     private final DesktopWindow window;
     private final FontAtlas font;
     private final Textures textures;
@@ -433,10 +464,13 @@ public final class GlRenderer implements Renderer, UiRenderer {
     private final List<DrawCommand> commands = new ArrayList<>();
     private final List<SpriteCommand> sprites = new ArrayList<>();
     private final List<ModelCommand> modelCommands = new ArrayList<>();
+    private final List<AnimatedCommand> animatedCommands = new ArrayList<>();
     private final Map<String, ModelMesh> models = new HashMap<>();
+    private final Map<String, SkinnedModel> animatedModels = new HashMap<>();
     private int commandCount;
     private int spriteCount;
     private int modelCount;
+    private int animatedCount;
 
     private final Matrix4f projection = new Matrix4f();
     private final Matrix4f viewMatrix = new Matrix4f();
@@ -478,8 +512,9 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 "uHasEnv", "uEnvMip", "uAlbedo", "uNormalMap", "uRoughMap",
                 "uHeightMap", "uEnvMap", "uShadowMap", "uShadowTexel", "uSunDir",
                 "uSunColor", "uAmbient", "uCameraPos", "uFogColor", "uFogDensity",
-                "uPointPos", "uPointColor", "uPointRadius");
-        cacheUniforms(programDepth, uniformsDepth, "uLightVP", "uModel");
+                "uPointPos", "uPointColor", "uPointRadius", "uSkinned", "uBones[0]");
+        cacheUniforms(programDepth, uniformsDepth, "uLightVP", "uModel",
+                "uSkinned", "uBones[0]");
         cacheUniforms(programSprite, uniformsSprite, "uProj", "uView", "uSprite");
         cacheUniforms(programUi, uniformsUi, "uProj", "uTexture");
 
@@ -574,6 +609,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
         commandCount = 0;
         spriteCount = 0;
         modelCount = 0;
+        animatedCount = 0;
         uiPassActive = false;
         sceneFlushed = false;
     }
@@ -709,11 +745,65 @@ public final class GlRenderer implements Renderer, UiRenderer {
         return mesh;
     }
 
+    @Override
+    public void drawAnimatedModel(String id, float x, float y, float z,
+                                  float yaw, float height,
+                                  String clip, double timeSeconds) {
+        SkinnedModel skinned = animatedModel(id);
+        if (skinned == null || height <= 0f) {
+            return;
+        }
+        SkinnedModelData data = skinned.data();
+        float scale = height / Math.max(1e-4f, data.height());
+        AnimatedCommand command = animatedCommandAt(animatedCount++);
+        command.id = id;
+        command.clip = clip;
+        command.time = timeSeconds;
+        // Нормализация как у .mesh: центр по X/Z, пол на Y=0, высота ровно height.
+        command.model.identity().translate(x, y, z).rotateY(yaw).scale(scale)
+                .translate(-data.centerX(), -data.minY(), -data.centerZ());
+    }
+
+    @Override
+    public boolean hasAnimatedModel(String id) {
+        return animatedModel(id) != null;
+    }
+
+    private SkinnedModel animatedModel(String id) {
+        if (animatedModels.containsKey(id)) {
+            return animatedModels.get(id);
+        }
+        SkinnedModel loaded = null;
+        for (String extension : new String[] {".glb", ".gltf", ".fbx"}) {
+            Path path = Path.of("assets", "models", id + extension);
+            if (!Files.isRegularFile(path)) {
+                continue;
+            }
+            try {
+                SkinnedModelData data = SkinnedModelData.load(path);
+                loaded = SkinnedModel.load(data, textures.white());
+            } catch (IOException | RuntimeException | LinkageError ex) {
+                LOG.warning(() -> "Не удалось загрузить скелетную модель " + path
+                        + ": " + ex.getMessage());
+            }
+            break;
+        }
+        animatedModels.put(id, loaded);
+        return loaded;
+    }
+
     private ModelCommand modelCommandAt(int index) {
         while (modelCommands.size() <= index) {
             modelCommands.add(new ModelCommand());
         }
         return modelCommands.get(index);
+    }
+
+    private AnimatedCommand animatedCommandAt(int index) {
+        while (animatedCommands.size() <= index) {
+            animatedCommands.add(new AnimatedCommand());
+        }
+        return animatedCommands.get(index);
     }
 
     private void addCommand(MeshKind kind, float red, float green, float blue,
@@ -760,7 +850,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
             return;
         }
         sceneFlushed = true;
-        if (commandCount == 0 && spriteCount == 0 && modelCount == 0) {
+        if (commandCount == 0 && spriteCount == 0 && modelCount == 0
+                && animatedCount == 0) {
             return;
         }
         renderShadowMap();
@@ -795,6 +886,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
         GL11.glPolygonOffset(1.6f, 4f);
         GL20.glUseProgram(programDepth);
         uploadMatrix(uniformsDepth.get("uLightVP"), lightVp);
+        GL20.glUniform1f(uniformsDepth.get("uSkinned"), 0f);
         int modelLocation = uniformsDepth.get("uModel");
         for (int i = 0; i < commandCount; i++) {
             DrawCommand command = commands.get(i);
@@ -818,6 +910,26 @@ public final class GlRenderer implements Renderer, UiRenderer {
             GL11.glDrawElements(GL11.GL_TRIANGLES, mesh.indexCount(),
                     GL11.GL_UNSIGNED_INT, 0L);
         }
+        if (animatedCount > 0) {
+            GL20.glUniform1f(uniformsDepth.get("uSkinned"), 1f);
+            int bonesLocation = uniformsDepth.get("uBones[0]");
+            for (int i = 0; i < animatedCount; i++) {
+                AnimatedCommand command = animatedCommands.get(i);
+                SkinnedModel skinned = animatedModel(command.id);
+                if (skinned == null) {
+                    continue;
+                }
+                uploadMatrix(modelLocation, command.model);
+                GL20.glUniformMatrix4fv(bonesLocation, false,
+                        skinned.pose(command.clip, command.time));
+                for (int meshIndex = 0; meshIndex < skinned.meshCount(); meshIndex++) {
+                    skinned.bind(meshIndex);
+                    GL11.glDrawElements(GL11.GL_TRIANGLES,
+                            skinned.indexCount(meshIndex), GL11.GL_UNSIGNED_INT, 0L);
+                }
+            }
+            GL20.glUniform1f(uniformsDepth.get("uSkinned"), 0f);
+        }
         GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
         GL11.glViewport(0, 0, width, height);
@@ -825,7 +937,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
     }
 
     private void renderOpaque() {
-        if (commandCount == 0 && modelCount == 0) {
+        if (commandCount == 0 && modelCount == 0 && animatedCount == 0) {
             return;
         }
         GL20.glUseProgram(program3d);
@@ -839,6 +951,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
         uploadMatrix(uniforms3d.get("uProj"), projection);
         uploadMatrix(uniforms3d.get("uView"), viewMatrix);
         uploadMatrix(uniforms3d.get("uLightVP"), lightVp);
+        GL20.glUniform1f(uniforms3d.get("uSkinned"), 0f);
         GL20.glUniform3f(uniforms3d.get("uSunDir"),
                 lighting.sunDirection().x, lighting.sunDirection().y,
                 lighting.sunDirection().z);
@@ -955,6 +1068,39 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 GL11.glDrawElements(GL11.GL_TRIANGLES, mesh.indexCount(),
                         GL11.GL_UNSIGNED_INT, 0L);
             }
+        }
+
+        if (animatedCount > 0) {
+            GL20.glUniform1f(uniforms3d.get("uSkinned"), 1f);
+            GL20.glUniform1f(uniforms3d.get("uUseUv"), 1f);
+            GL20.glUniform1f(uniforms3d.get("uTexScale"), 0f);
+            // Тёплый тон поверх стальной палитры KayKit: доспех читается как
+            // золотой и совпадает со щитом, который рисуется кодом.
+            GL20.glUniform3f(uniforms3d.get("uColor"), 1f, 0.80f, 0.42f);
+            GL20.glUniform1f(uniforms3d.get("uEmissive"), 0f);
+            GL20.glUniform1f(uniforms3d.get("uRoughness"), 0.46f);
+            GL20.glUniform1f(uniforms3d.get("uMetallic"), 0.34f);
+            GL20.glUniform1f(uniforms3d.get("uParallax"), 0f);
+            GL20.glUniform1f(uniforms3d.get("uHasNormal"), 0f);
+            GL20.glUniform1f(uniforms3d.get("uHasRough"), 0f);
+            GL20.glUniform1f(uniforms3d.get("uHasHeight"), 0f);
+            int bonesLocation = uniforms3d.get("uBones[0]");
+            for (int i = 0; i < animatedCount; i++) {
+                AnimatedCommand command = animatedCommands.get(i);
+                SkinnedModel skinned = animatedModel(command.id);
+                if (skinned == null) {
+                    continue;
+                }
+                uploadMatrix(uniforms3d.get("uModel"), command.model);
+                GL20.glUniformMatrix4fv(bonesLocation, false,
+                        skinned.pose(command.clip, command.time));
+                for (int meshIndex = 0; meshIndex < skinned.meshCount(); meshIndex++) {
+                    skinned.bind(meshIndex);
+                    GL11.glDrawElements(GL11.GL_TRIANGLES,
+                            skinned.indexCount(meshIndex), GL11.GL_UNSIGNED_INT, 0L);
+                }
+            }
+            GL20.glUniform1f(uniforms3d.get("uSkinned"), 0f);
         }
     }
 
@@ -1261,6 +1407,11 @@ public final class GlRenderer implements Renderer, UiRenderer {
         for (ModelMesh mesh : models.values()) {
             if (mesh != null) {
                 mesh.close();
+            }
+        }
+        for (SkinnedModel model : animatedModels.values()) {
+            if (model != null) {
+                model.close();
             }
         }
         cube.dispose();

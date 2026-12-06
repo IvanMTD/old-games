@@ -4,11 +4,11 @@ import ru.morgan.oldgames.core.render.Material;
 import ru.morgan.oldgames.core.render.Renderer;
 
 /**
- * Стилизованный игровой гном-щитоносец по референсам: крупный коренастый воин
- * в золотых доспехах — кирасе, наплечниках, наручах, поясе и поножах — с большим
- * круглым золотым щитом, белой бородой и золотым шлемом с красным гребнем.
- * Собран из примитивов ядра, поэтому не зависит от файлов моделей и может
- * двигать щитом в такт отбиванию.
+ * Гном-щитоносец: крупный коренастый воин в золотых доспехах с большим круглым
+ * золотым щитом. Если в поставке есть скелетная модель {@code gnome_guard},
+ * фигуру рисует Assimp-анимация ({@code Idle}/{@code Block_Hit}); иначе
+ * используется прежняя процедурная фигура из примитивов ядра. Щит, искры и
+ * выпад всегда рисуются кодом, поэтому щит точно стоит на линии удара.
  *
  * <p>Гном стоит у внешнего края стола, за игровым полем: тело уходит за стол, а
  * вытянутая рука выставляет щит на линию удара. В спокойном состоянии щит
@@ -17,10 +17,13 @@ import ru.morgan.oldgames.core.render.Renderer;
  */
 final class PongGnome {
 
+    static final String MODEL_ID = "gnome_guard";
     private static final float NOMINAL_HEIGHT = 2.9f;
     private static final float SHIELD_ARM_REACH = 1.20f;
     private static final float NEAR_SIDE_OFFSET = 1.30f;
     private static final float SHIELD_DEPTH = 0.20f;
+    /** Клип Block_Hit проигрывается ~0,3 с — столько же длится выпад щитом. */
+    private static final double BASH_ANIMATION_SECONDS = 0.32d;
 
     private static final float[] SKIN = {0.82f, 0.58f, 0.42f};
     private static final float[] NOSE = {0.90f, 0.53f, 0.38f};
@@ -45,7 +48,8 @@ final class PongGnome {
      * игровая координата ракетки; {@code bash} — сила выпада щитом (0..1).
      */
     static void draw(Renderer renderer, float side, float paddleZ,
-                     float shieldRadius, float bash, double timeSeconds) {
+                     float shieldRadius, float bash, double timeSeconds,
+                     boolean animated) {
         float phase = side > 0f ? 1.7f : 0.4f;
         // Гном крупнее ракетки и стоит у внешнего края стола: тело уходит за
         // стол, а вытянутая рука выставляет щит на игровое поле.
@@ -59,7 +63,31 @@ final class PongGnome {
         float baseY = 0.02f + bob;
 
         drawShield(renderer, side, paddleZ, shieldRadius, bash, timeSeconds, phase);
-        drawBody(renderer, bodyX, baseY, bodyZ, -side, scale);
+        if (animated) {
+            drawAnimatedBody(renderer, side, bodyX, baseY, bodyZ, height,
+                    bash, timeSeconds + phase);
+        } else {
+            drawBody(renderer, bodyX, baseY, bodyZ, -side, scale);
+        }
+    }
+
+    /**
+     * Скелетная модель вместо процедурной фигуры. Клип Idle покачивает гнома,
+     * Block_Hit срабатывает в момент удара по щиту.
+     */
+    private static void drawAnimatedBody(Renderer renderer, float side,
+                                         float bodyX, float baseY, float bodyZ,
+                                         float height, float bash,
+                                         double timeSeconds) {
+        boolean blocking = bash > 0.01f;
+        String clip = blocking ? "Block_Hit" : "Idle";
+        double clipTime = blocking
+                ? (1d - bash) * BASH_ANIMATION_SECONDS
+                : timeSeconds;
+        // Модель смотрит в +Z; поворот на ±90° разворачивает её к центру стола.
+        float yaw = -side * (float) (Math.PI * 0.5d);
+        renderer.drawAnimatedModel(MODEL_ID, bodyX, baseY, bodyZ, yaw, height,
+                clip, clipTime);
     }
 
     private static void drawShield(Renderer renderer, float side, float paddleZ,

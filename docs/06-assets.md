@@ -72,18 +72,21 @@
 | Металл (PBR) | `assets/textures/metal/*.jpg` | [Metal Plate](https://polyhaven.com/a/metal_plate) |
 | Окружение / ambient | `assets/env/castle_zavelstein_cellar_1k.hdr` | [Castle Zavelstein Cellar](https://polyhaven.com/a/castle_zavelstein_cellar) |
 | Напольный канделябр | `assets/models/brass_candelabra.mesh` + `brass_candelabra_diffuse.jpg` | [Brass Candleholders](https://polyhaven.com/a/brass_candleholders) |
+| Гном-щитоносец (риг и клипы) | `assets/models/gnome_guard.glb` | [KayKit Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) |
 
-Гномы-щитоносцы в Понге внешних ассетов не требуют: золотые доспехи, щит и
-фигура по референсам собираются из примитивов ядра
-(`core/game/pong/PongGnome.java`). У канделябра из набора Poly Haven взята
-только латунная стойка: восковые свечи, пламя и по одному точечному источнику
-на свечу рисуются кодом, чтобы чаши и свет совпадали.
+Гномы-щитоносцы в Понге используют CC0-модель рыцаря KayKit: скелет, веса
+вершин и клипы `Idle`/`Block_Hit` читаются Assimp прямо в рантайме. Если файла
+нет или платформа не поддерживает скиннинг, включается прежняя процедурная
+фигура (`core/game/pong/PongGnome.java`). У канделябра из набора Poly Haven
+взята только латунная стойка: восковые свечи, пламя и по одному точечному
+источнику на свечу рисуются кодом, чтобы чаши и свет совпадали.
 
 Атрибуция и лицензии — в [`assets/ATTRIBUTION.md`](../assets/ATTRIBUTION.md),
 перечень для кода — в [`assets/manifest.json`](../assets/manifest.json).
-glTF-модели конвертируются в компактный `.mesh` скриптом
+Статичные glTF-модели конвертируются в компактный `.mesh` скриптом
 [`tools/gltf-to-mesh.mjs`](../tools/gltf-to-mesh.mjs) (позиция, нормаль, UV и
-одна diffuse-текстура).
+одна diffuse-текстура). Риги и клипы не конвертируются: их читает
+`lwjgl-assimp` в рантайме.
 
 
 ## 3. Рекомендуемый стартовый набор
@@ -106,9 +109,10 @@ glTF-модели конвертируются в компактный `.mesh` �
 
 - Модели: glTF 2.0 (`.glb`), масштаб в метрах, Y-up.
 - Сейчас статичные модели конвертируются в компактный `.mesh`
-  (`tools/gltf-to-mesh.mjs`). Когда понадобятся **риги и скелетные анимации**,
-  правильный путь — модуль **LWJGL Assimp** (`lwjgl-assimp`): он читает glTF/FBX
-  прямо в рантайме, вместе с иерархией костей и клипами.
+  (`tools/gltf-to-mesh.mjs`). Риги и скелетные анимации читает модуль
+  **LWJGL Assimp** (`lwjgl-assimp`) прямо в рантайме: glTF/GLB/FBX вместе с
+  иерархией костей, весами вершин и клипами. Скиннинг выполняется в вершинном
+  шейдере по матрицам костей (до 64 костей на модель).
 - Текстуры: базовая — PNG/WebP; для мобильных — ASTC/ETC2 (или KTX2).
 - Звук: OGG Vorbis для музыки, WAV/OGG для коротких эффектов.
 - Атласы: UI и частицы — в атласах, чтобы уменьшить число draw calls.

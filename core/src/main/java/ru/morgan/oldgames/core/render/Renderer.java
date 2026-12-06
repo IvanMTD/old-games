@@ -94,6 +94,23 @@ public interface Renderer {
         return false;
     }
 
+    /**
+     * Скелетная модель с клипом анимации: glTF/FBX/GLB читается Assimp, кости
+     * и веса вершин задают позу на момент {@code timeSeconds}. Модель так же
+     * нормируется по высоте и стоит на Y=0. Платформы без скиннинга пропускают
+     * вызов, а ядро проверяет {@link #hasAnimatedModel} и рисует фолбэк.
+     */
+    default void drawAnimatedModel(String id, float x, float y, float z,
+                                   float yaw, float height,
+                                   String clip, double timeSeconds) {
+        // Платформы без скелетной анимации рисуют фолбэк примитивами.
+    }
+
+    /** Доступна ли скелетная модель (файл найден и разобран). */
+    default boolean hasAnimatedModel(String id) {
+        return false;
+    }
+
     /** Двумерный слой интерфейса поверх сцены. */
     UiRenderer ui();
 

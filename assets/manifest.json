@@ -52,6 +52,14 @@
       "source": "https://polyhaven.com/a/brass_candleholders",
       "author": "Poly Haven / Tina",
       "license": "CC0-1.0"
+    },
+    {
+      "id": "model.gnome_guard",
+      "type": "model",
+      "path": "models/gnome_guard.glb",
+      "source": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+      "author": "Kay Lousberg (KayKit)",
+      "license": "CC0-1.0"
     }
   ]
 }
