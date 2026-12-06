@@ -105,9 +105,9 @@ public final class GlRenderer implements Renderer, UiRenderer {
             uniform vec3 uCameraPos;
             uniform vec3 uFogColor;
             uniform float uFogDensity;
-            uniform vec3 uPointPos[6];
-            uniform vec3 uPointColor[6];
-            uniform float uPointRadius[6];
+            uniform vec3 uPointPos[16];
+            uniform vec3 uPointColor[16];
+            uniform float uPointRadius[16];
 
             out vec4 outColor;
 
@@ -258,7 +258,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
                             * uSunColor * shadow;
                 }
 
-                for (int i = 0; i < 6; i++) {
+                for (int i = 0; i < 16; i++) {
                     vec3 delta = uPointPos[i] - vWorld;
                     float distance = length(delta);
                     if (distance < 1e-3 || uPointRadius[i] <= 0.0) {

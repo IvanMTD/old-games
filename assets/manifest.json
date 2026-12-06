@@ -45,12 +45,12 @@
       "license": "CC0-1.0"
     },
     {
-      "id": "model.wooden_candlestick",
+      "id": "model.brass_candelabra",
       "type": "model",
-      "path": "models/wooden_candlestick.mesh",
-      "texture": "models/wooden_candlestick_diffuse.jpg",
-      "source": "https://polyhaven.com/a/wooden_candlestick",
-      "author": "Poly Haven",
+      "path": "models/brass_candelabra.mesh",
+      "texture": "models/brass_candelabra_diffuse.jpg",
+      "source": "https://polyhaven.com/a/brass_candleholders",
+      "author": "Poly Haven / Tina",
       "license": "CC0-1.0"
     }
   ]
