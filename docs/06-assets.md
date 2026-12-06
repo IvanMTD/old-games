@@ -73,8 +73,9 @@
 | Окружение / ambient | `assets/env/castle_zavelstein_cellar_1k.hdr` | [Castle Zavelstein Cellar](https://polyhaven.com/a/castle_zavelstein_cellar) |
 | Напольный факел | `assets/models/wooden_candlestick.mesh` | [Wooden Candlestick](https://polyhaven.com/a/wooden_candlestick) |
 
-Гномы-щитоносцы в Понге внешних ассетов не требуют: фигура и щит собираются
-из примитивов ядра (`core/game/pong/PongGnome.java`).
+Гномы-щитоносцы в Понге внешних ассетов не требуют: золотые доспехи, щит и
+фигура по референсам собираются из примитивов ядра
+(`core/game/pong/PongGnome.java`).
 
 Атрибуция и лицензии — в [`assets/ATTRIBUTION.md`](../assets/ATTRIBUTION.md),
 перечень для кода — в [`assets/manifest.json`](../assets/manifest.json).

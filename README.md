@@ -79,17 +79,18 @@ Gradle-проект так и не был подключён. В репозит�
 Ещё: [рекорды](docs/screenshots/m1/03-records.png), [настройки](docs/screenshots/m1/04-settings.png),
 [пауза](docs/screenshots/m1/06-pause.png), [результат уровня](docs/screenshots/m1/07-result.png). Как сняты — [docs/screenshots/m1/README.md](docs/screenshots/m1/README.md).
 
-## PBR, факелы, гномы со щитами и огненный мяч
+## PBR, факелы, гномы в золотых доспехах и огненный мяч
 
 | Меню | Понг |
 |---|---|
-| ![Меню с PBR](docs/screenshots/pbr/after/01-main-menu.png) | ![Понг с гномами и щитами](docs/screenshots/gnome-shields/after/05-pong.png) |
+| ![Меню с PBR](docs/screenshots/pbr/after/01-main-menu.png) | ![Понг с гномами в золотых доспехах](docs/screenshots/gnome-reference/after/05-pong.png) |
 
 Текстуры берутся из CC0-наборов Poly Haven (albedo/normal/roughness/height,
-offset-parallax), окружение — CC0 HDRI, напольный факел — CC0-модель. Гномы-
-щитоносцы в Понге процедурные: фигуры, доспехи и щиты собраны из примитивов,
-щит делает короткий выпад при отбивании. До/после и ограничения —
-[docs/screenshots/gnome-shields](docs/screenshots/gnome-shields/README.md),
+offset-parallax), окружение — CC0 HDRI, напольный факел — CC0-модель. Крупные
+гномы-щитоносцы в Понге процедурные: по референсам собраны золотые доспехи и
+щит, фигура и анимация щита — из примитивов, гном стоит за краем стола и
+выставляет щит на поле. До/после и ограничения —
+[docs/screenshots/gnome-reference](docs/screenshots/gnome-reference/README.md),
 лицензии — [assets/ATTRIBUTION.md](assets/ATTRIBUTION.md).
 
 ## Что уже есть
