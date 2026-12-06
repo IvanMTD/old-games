@@ -210,7 +210,7 @@ public interface Game {
 public record LevelConfig(int levelNo, long seed, Difficulty difficulty,
                           long scoreTarget, int scoreMultiplier,
                           Map<String, String> params) {}
-public record LevelOutcome(Status status, long score, long timeMs, int attempts) {
+public record LevelOutcome(Status status, long score, long timeMs, long bonus) {
     public enum Status { RUNNING, COMPLETED, FAILED }
 }
 ```

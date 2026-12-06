@@ -361,14 +361,22 @@ public final class PlayScreen implements Screen {
                 format("play.result.score", Format.score(report.score()),
                         Format.score(report.target())), 20f);
         lineY += 32f;
+        if (report.bonus() > 0L) {
+            addResultLine(x + padding, lineY, panelWidth - padding * 2f,
+                    format("play.result.bonus", Format.score(report.bonus())), 18f);
+            lineY += 28f;
+        }
         if (report.verdict() == Verdict.MISSED_TARGET) {
             addResultLine(x + padding, lineY, panelWidth - padding * 2f,
                     format("play.result.missing", Format.score(report.missing())), 19f);
             lineY += 30f;
         }
-        addResultLine(x + padding, lineY, panelWidth - padding * 2f,
-                format("play.result.base", Format.score(report.baseScore())), 18f);
-        lineY += 28f;
+        // На ×1 «базовые очки» совпадают со счётом и выглядят как двойной счёт.
+        if (report.multiplier() > 1) {
+            addResultLine(x + padding, lineY, panelWidth - padding * 2f,
+                    format("play.result.base", Format.score(report.baseScore())), 18f);
+            lineY += 28f;
+        }
         addResultLine(x + padding, lineY, panelWidth - padding * 2f,
                 format("play.result.threshold", Format.score(report.target())
                         + " · ×" + report.multiplier()), 18f);

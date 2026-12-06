@@ -109,6 +109,15 @@ class RunServiceTest {
     }
 
     @Test
+    void reportCarriesGameWinBonus() {
+        runs.start("TEST").join();
+        scriptedGame.bonusBase = 25L;
+        LevelReport report = playAndSubmit(100L, true);
+        assertEquals(125L, report.score());
+        assertEquals(25L, report.bonus());
+    }
+
+    @Test
     void tenthLevelCompletesRunAndSetsRecord() {
         runs.start("TEST").join();
         LevelReport last = null;
@@ -185,6 +194,7 @@ class RunServiceTest {
     private static final class ScriptedGame implements Game {
 
         private long scoreBase = 100L;
+        private long bonusBase = 0L;
         private LevelOutcome.Status status = LevelOutcome.Status.COMPLETED;
         private LevelOutcome outcome = LevelOutcome.running();
 
@@ -207,8 +217,12 @@ class RunServiceTest {
         @Override
         public void start(LevelConfig config, GameContext context) {
             context.addScore(scoreBase);
+            if (bonusBase > 0L) {
+                context.addScore(bonusBase);
+            }
             if (status == LevelOutcome.Status.COMPLETED) {
-                outcome = LevelOutcome.completed(context.score(), 11_000L);
+                outcome = LevelOutcome.completed(context.score(), 11_000L,
+                        bonusBase * context.multiplier());
             } else {
                 outcome = LevelOutcome.failed(context.score(), 11_000L);
             }

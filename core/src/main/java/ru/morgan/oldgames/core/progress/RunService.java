@@ -151,15 +151,15 @@ public final class RunService {
         long score = outcome.score();
 
         if (outcome.status() == LevelOutcome.Status.FAILED) {
-            LevelReport report = buildReport(gameSession, Verdict.FAILED, score, timeMs,
-                    false, false, false);
+            LevelReport report = buildReport(gameSession, Verdict.FAILED, score,
+                    outcome.bonus(), timeMs, false, false, false);
             gameSession.report(report);
             attemptNo++;
             return CompletableFuture.completedFuture(report);
         }
         if (score < target) {
-            LevelReport report = buildReport(gameSession, Verdict.MISSED_TARGET, score, timeMs,
-                    false, false, false);
+            LevelReport report = buildReport(gameSession, Verdict.MISSED_TARGET, score,
+                    outcome.bonus(), timeMs, false, false, false);
             gameSession.report(report);
             attemptNo++;
             return CompletableFuture.completedFuture(report);
@@ -174,7 +174,7 @@ public final class RunService {
                     boolean runCompleted = levelNo == LevelRules.LEVEL_COUNT;
                     if (!runCompleted) {
                         LevelReport report = buildReport(gameSession, Verdict.PASSED, score,
-                                timeMs, false, false, false);
+                                outcome.bonus(), timeMs, false, false, false);
                         gameSession.report(report);
                         return CompletableFuture.completedFuture(report);
                     }
@@ -185,7 +185,7 @@ public final class RunService {
                                                 && scoreRow.bestRunId() == current.runId())
                                         .orElse(false);
                                 LevelReport report = buildReport(gameSession, Verdict.PASSED, score,
-                                        timeMs, true, true, newRecord);
+                                        outcome.bonus(), timeMs, true, true, newRecord);
                                 gameSession.report(report);
                                 return report;
                             });
@@ -197,7 +197,8 @@ public final class RunService {
                 ? Verdict.PASSED : Verdict.FAILED;
         ActiveRun current = requireRun();
         LevelReport report = new LevelReport(gameSession.config().levelNo(), verdict,
-                outcome.score(), baseScore(outcome.score(), gameSession.config().scoreMultiplier()),
+                outcome.score(), outcome.bonus(),
+                baseScore(outcome.score(), gameSession.config().scoreMultiplier()),
                 gameSession.config().scoreTarget(), gameSession.config().scoreMultiplier(),
                 timeMs, 1, true,
                 gameSession.config().levelNo() == LevelRules.LEVEL_COUNT,
@@ -207,13 +208,13 @@ public final class RunService {
     }
 
     private LevelReport buildReport(GameSession gameSession, Verdict verdict, long score,
-                                    long timeMs, boolean runCompleted, boolean training,
-                                    boolean newRecord) {
+                                    long bonus, long timeMs, boolean runCompleted,
+                                    boolean training, boolean newRecord) {
         LevelConfig config = gameSession.config();
         int nextLevel = runCompleted
                 ? LevelRules.LEVEL_COUNT
                 : Math.min(LevelRules.LEVEL_COUNT, config.levelNo() + 1);
-        return new LevelReport(config.levelNo(), verdict, score,
+        return new LevelReport(config.levelNo(), verdict, score, bonus,
                 baseScore(score, config.scoreMultiplier()), config.scoreTarget(),
                 config.scoreMultiplier(), timeMs, gameSession.attemptNo(), training,
                 runCompleted, nextLevel, newRecord);

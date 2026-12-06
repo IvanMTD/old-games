@@ -386,12 +386,14 @@ public final class PongGame implements Game {
         }
         if (playerGoals > aiGoals) {
             long margin = playerGoals - aiGoals;
-            long bonus = margin * goalBase / 2L;
-            if (bonus > 0L) {
-                context.addScore(bonus);
+            long bonusBase = margin * goalBase / 2L;
+            long bonus = 0L;
+            if (bonusBase > 0L) {
+                context.addScore(bonusBase);
+                bonus = Math.multiplyExact(bonusBase, context.multiplier());
             }
             outcome = LevelOutcome.completed(context.score(),
-                    Math.round(context.elapsedSeconds() * 1000d));
+                    Math.round(context.elapsedSeconds() * 1000d), bonus);
             context.audio().play(Audio.Cue.WIN);
         } else {
             outcome = LevelOutcome.failed(context.score(),

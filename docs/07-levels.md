@@ -240,7 +240,7 @@ public record LevelConfig(int levelNo, long seed, Difficulty difficulty,
                           long scoreTarget, int scoreMultiplier,
                           Map<String, String> params) {}
 
-public record LevelOutcome(Status status, long score, long timeMs, int attempts) {
+public record LevelOutcome(Status status, long score, long timeMs, long bonus) {
     public enum Status { RUNNING, COMPLETED, FAILED }
 }
 ```
@@ -248,6 +248,10 @@ public record LevelOutcome(Status status, long score, long timeMs, int attempts)
 - `LevelOutcome.COMPLETED` — игровая цель выполнена; ядро сравнивает `score`
   с `scoreTarget` и выносит `PASSED` / `MISSED_TARGET`.
 - `LevelOutcome.FAILED` — поражение; порог не проверяется.
+- `bonus` — очки за победу в тех же единицах, что и `score` (уже с множителем);
+  они уже входят в `score` и показываются на экране результата отдельной строкой,
+  чтобы игрок видел состав счёта. Ядро бонусов не начисляет — это делает игра
+  через `addScore`; поле нужно только для отображения.
 - `GameContext` даёт игре `score()`, `target()`, `multiplier()` и
   `addScore(long base)`; `addScore` применяет множитель и накапливает счёт,
   порог проверяет `RunService` при `COMPLETED`.

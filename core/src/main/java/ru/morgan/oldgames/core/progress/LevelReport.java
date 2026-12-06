@@ -2,11 +2,14 @@ package ru.morgan.oldgames.core.progress;
 
 /**
  * Отчёт о попытке уровня для экрана результата. {@code baseScore} — очки без
- * множителя (для строки «базовые очки»), {@code score} — с множителем.
+ * множителя (для строки «базовые очки»), {@code score} — с множителем,
+ * {@code bonus} — начисленный игрой бонус за победу в тех же очках, что и
+ * {@code score} (уже входит в него; {@code 0}, если бонуса нет).
  */
 public record LevelReport(int levelNo,
                           Verdict verdict,
                           long score,
+                          long bonus,
                           long baseScore,
                           long target,
                           int multiplier,
