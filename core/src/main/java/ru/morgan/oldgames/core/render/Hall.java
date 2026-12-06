@@ -187,9 +187,16 @@ public final class Hall {
     }
 
     private void drawTorches(Renderer renderer) {
+        boolean model = renderer.hasModel("wooden_candlestick");
         for (int i = 0; i < torches.length; i++) {
             float x = TORCH_POSITIONS[i][0];
             float z = TORCH_POSITIONS[i][2];
+            if (model) {
+                // CC0-модель канделябра (Poly Haven) вместо собранного из
+                // цилиндров шеста: пол на -1.7, верх — на уровне чаши факела.
+                renderer.drawModel("wooden_candlestick", x, -1.70f, z, 0f, 4.90f);
+                continue;
+            }
             renderer.drawBox(x, -1.60f, z, 0.46f, 0.12f, 0.46f,
                     0.30f, 0.26f, 0.22f, 0f, Material.METAL, true);
             renderer.drawCylinder(x, 0.78f, z, 0.12f, 4.90f,

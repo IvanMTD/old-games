@@ -1,0 +1,66 @@
+{
+  "assets": [
+    {
+      "id": "texture.stone",
+      "type": "texture",
+      "path": "textures/stone",
+      "maps": ["albedo.jpg", "normal.jpg", "roughness.jpg", "height.jpg"],
+      "source": "https://polyhaven.com/a/castle_brick_02_white",
+      "author": "Poly Haven",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "texture.floor",
+      "type": "texture",
+      "path": "textures/floor",
+      "maps": ["albedo.jpg", "normal.jpg", "roughness.jpg", "height.jpg"],
+      "source": "https://polyhaven.com/a/cobblestone_floor_08",
+      "author": "Poly Haven",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "texture.wood",
+      "type": "texture",
+      "path": "textures/wood",
+      "maps": ["albedo.jpg", "normal.jpg", "roughness.jpg", "height.jpg"],
+      "source": "https://polyhaven.com/a/wood_planks",
+      "author": "Poly Haven",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "texture.metal",
+      "type": "texture",
+      "path": "textures/metal",
+      "maps": ["albedo.jpg", "normal.jpg", "roughness.jpg", "height.jpg"],
+      "source": "https://polyhaven.com/a/metal_plate",
+      "author": "Poly Haven",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "env.castle_cellar",
+      "type": "environment",
+      "path": "env/castle_zavelstein_cellar_1k.hdr",
+      "source": "https://polyhaven.com/a/castle_zavelstein_cellar",
+      "author": "Poly Haven",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "model.garden_gnome",
+      "type": "model",
+      "path": "models/garden_gnome.mesh",
+      "texture": "models/garden_gnome_diffuse.jpg",
+      "source": "https://polyhaven.com/a/garden_gnome",
+      "author": "Poly Haven",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "model.wooden_candlestick",
+      "type": "model",
+      "path": "models/wooden_candlestick.mesh",
+      "texture": "models/wooden_candlestick_diffuse.jpg",
+      "source": "https://polyhaven.com/a/wooden_candlestick",
+      "author": "Poly Haven",
+      "license": "CC0-1.0"
+    }
+  ]
+}

@@ -1,6 +1,9 @@
 package ru.morgan.oldgames.desktop.gl;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -47,6 +50,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
             #version 330 core
             layout(location = 0) in vec3 aPos;
             layout(location = 1) in vec3 aNormal;
+            layout(location = 2) in vec2 aUv;
 
             uniform mat4 uProj;
             uniform mat4 uView;
@@ -55,12 +59,15 @@ public final class GlRenderer implements Renderer, UiRenderer {
 
             out vec3 vWorld;
             out vec3 vNormal;
+            out vec2 vUv;
             out vec4 vLightClip;
 
             void main() {
                 vec4 world = uModel * vec4(aPos, 1.0);
                 vWorld = world.xyz;
-                vNormal = normalize(mat3(uModel) * aNormal);
+                mat3 normalMatrix = transpose(inverse(mat3(uModel)));
+                vNormal = normalize(normalMatrix * aNormal);
+                vUv = aUv;
                 vLightClip = uLightVP * world;
                 gl_Position = uProj * uView * world;
             }
@@ -70,13 +77,26 @@ public final class GlRenderer implements Renderer, UiRenderer {
             #version 330 core
             in vec3 vWorld;
             in vec3 vNormal;
+            in vec2 vUv;
             in vec4 vLightClip;
 
             uniform vec3 uColor;
             uniform float uEmissive;
             uniform float uTexScale;
-            uniform float uSpecular;
-            uniform sampler2D uMaterial;
+            uniform float uRoughness;
+            uniform float uMetallic;
+            uniform float uParallax;
+            uniform float uUseUv;
+            uniform float uHasNormal;
+            uniform float uHasRough;
+            uniform float uHasHeight;
+            uniform float uHasEnv;
+            uniform float uEnvMip;
+            uniform sampler2D uAlbedo;
+            uniform sampler2D uNormalMap;
+            uniform sampler2D uRoughMap;
+            uniform sampler2D uHeightMap;
+            uniform sampler2D uEnvMap;
             uniform sampler2D uShadowMap;
             uniform vec2 uShadowTexel;
             uniform vec3 uSunDir;
@@ -85,19 +105,72 @@ public final class GlRenderer implements Renderer, UiRenderer {
             uniform vec3 uCameraPos;
             uniform vec3 uFogColor;
             uniform float uFogDensity;
-            uniform vec3 uPointPos[4];
-            uniform vec3 uPointColor[4];
-            uniform float uPointRadius[4];
+            uniform vec3 uPointPos[6];
+            uniform vec3 uPointColor[6];
+            uniform float uPointRadius[6];
 
             out vec4 outColor;
 
-            vec3 triplanar(vec3 p, vec3 n, float scale) {
-                vec3 weight = abs(n);
-                weight /= max(weight.x + weight.y + weight.z, 0.001);
-                vec3 x = texture(uMaterial, p.zy * scale).rgb;
-                vec3 y = texture(uMaterial, p.xz * scale).rgb;
-                vec3 z = texture(uMaterial, p.xy * scale).rgb;
-                return x * weight.x + y * weight.y + z * weight.z;
+            const float PI = 3.14159265;
+
+            vec2 parallaxUv(vec2 uv, vec2 viewTangent, float viewNormal) {
+                if (uHasHeight < 0.5 || uParallax <= 0.0) {
+                    return uv;
+                }
+                float height = texture(uHeightMap, uv).r;
+                return uv - viewTangent
+                        * (height * uParallax / max(abs(viewNormal), 0.25));
+            }
+
+            float roughnessAt(vec2 uv) {
+                return uHasRough > 0.5 ? texture(uRoughMap, uv).r : uRoughness;
+            }
+
+            vec3 normalAt(vec2 uv) {
+                return texture(uNormalMap, uv).xyz * 2.0 - 1.0;
+            }
+
+            float distributionGgx(float noH, float alpha) {
+                float a2 = alpha * alpha;
+                float d = noH * noH * (a2 - 1.0) + 1.0;
+                return a2 / (PI * d * d + 1e-5);
+            }
+
+            float geometrySmith(float noV, float noL, float alpha) {
+                float k = (alpha + 1.0) * (alpha + 1.0) / 8.0;
+                float gv = noV / (noV * (1.0 - k) + k);
+                float gl = noL / (noL * (1.0 - k) + k);
+                return gv * gl;
+            }
+
+            vec3 fresnelSchlick(float cosTheta, vec3 f0) {
+                return f0 + (1.0 - f0) * pow(1.0 - cosTheta, 5.0);
+            }
+
+            vec3 fresnelRough(float cosTheta, vec3 f0, float rough) {
+                return f0 + (max(vec3(1.0 - rough), f0) - f0)
+                        * pow(1.0 - cosTheta, 5.0);
+            }
+
+            vec3 brdf(vec3 n, vec3 v, vec3 l, vec3 albedo, float rough,
+                      float metallic, vec3 f0) {
+                vec3 h = normalize(v + l);
+                float noL = max(dot(n, l), 0.0);
+                float noV = max(dot(n, v), 1e-4);
+                float noH = max(dot(n, h), 0.0);
+                float voH = max(dot(v, h), 0.0);
+                float alpha = max(rough * rough, 0.02);
+                vec3 f = fresnelSchlick(voH, f0);
+                float d = distributionGgx(noH, alpha);
+                float g = geometrySmith(noV, noL, alpha);
+                vec3 specular = d * g * f / (4.0 * noV * noL + 1e-4);
+                vec3 diffuse = (1.0 - f) * (1.0 - metallic) * albedo / PI;
+                return (diffuse + specular) * noL;
+            }
+
+            vec2 envUv(vec3 direction) {
+                return vec2(atan(direction.z, direction.x) / (2.0 * PI) + 0.5,
+                        acos(clamp(direction.y, -1.0, 1.0)) / PI);
             }
 
             float shadowAt(vec3 normal) {
@@ -120,42 +193,103 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 return sum / 9.0;
             }
 
+            vec3 aces(vec3 value) {
+                return clamp((value * (2.51 * value + 0.03))
+                        / (value * (2.43 * value + 0.59) + 0.14), 0.0, 1.0);
+            }
+
             void main() {
-                vec3 normal = normalize(vNormal);
-                float detail = 1.0;
-                if (uTexScale > 0.0) {
-                    vec3 tex = triplanar(vWorld, normal, uTexScale);
-                    detail = 0.62 + 0.72 * dot(tex, vec3(0.3333));
-                }
-                vec3 albedo = uColor * detail;
-
-                vec3 light = uAmbient * (0.72 + 0.28 * clamp(normal.y, 0.0, 1.0));
-                light += uSunColor * max(dot(normal, normalize(-uSunDir)), 0.0)
-                        * shadowAt(normal);
-
+                vec3 baseNormal = normalize(vNormal);
                 vec3 viewDir = normalize(uCameraPos - vWorld);
-                for (int i = 0; i < 4; i++) {
+                vec3 albedo;
+                vec3 normal;
+                float rough;
+
+                if (uUseUv > 0.5) {
+                    albedo = texture(uAlbedo, vUv).rgb * uColor;
+                    rough = roughnessAt(vUv);
+                    normal = baseNormal;
+                } else if (uTexScale > 0.0) {
+                    vec3 weight = pow(abs(baseNormal), vec3(4.0));
+                    weight /= max(weight.x + weight.y + weight.z, 1e-4);
+                    float scale = uTexScale;
+                    vec2 uvx = parallaxUv(vWorld.zy * scale,
+                            vec2(viewDir.z, viewDir.y), viewDir.x);
+                    vec2 uvy = parallaxUv(vWorld.xz * scale,
+                            vec2(viewDir.x, viewDir.z), viewDir.y);
+                    vec2 uvz = parallaxUv(vWorld.xy * scale,
+                            vec2(viewDir.x, viewDir.y), viewDir.z);
+
+                    albedo = texture(uAlbedo, uvx).rgb * weight.x
+                            + texture(uAlbedo, uvy).rgb * weight.y
+                            + texture(uAlbedo, uvz).rgb * weight.z;
+                    rough = roughnessAt(uvx) * weight.x
+                            + roughnessAt(uvy) * weight.y
+                            + roughnessAt(uvz) * weight.z;
+
+                    vec3 tx = normalAt(uvx);
+                    vec3 ty = normalAt(uvy);
+                    vec3 tz = normalAt(uvz);
+                    vec3 nx = vec3(tx.z * sign(baseNormal.x), tx.y, tx.x);
+                    vec3 ny = vec3(ty.x, ty.z * sign(baseNormal.y), ty.y);
+                    vec3 nz = vec3(tz.x, tz.y, tz.z * sign(baseNormal.z));
+                    vec3 detail = nx * weight.x + ny * weight.y + nz * weight.z;
+                    normal = uHasNormal > 0.5
+                            ? normalize(mix(baseNormal, detail, 0.85))
+                            : baseNormal;
+                    albedo *= uColor;
+                } else {
+                    albedo = uColor;
+                    normal = baseNormal;
+                    rough = uRoughness;
+                }
+
+                rough = clamp(rough, 0.04, 1.0);
+                float metallic = clamp(uMetallic, 0.0, 1.0);
+                vec3 f0 = mix(vec3(0.04), albedo, metallic);
+                float noV = max(dot(normal, viewDir), 1e-4);
+                vec3 color = vec3(0.0);
+
+                vec3 sun = normalize(-uSunDir);
+                float sunNoL = max(dot(normal, sun), 0.0);
+                if (sunNoL > 0.0) {
+                    float shadow = shadowAt(normal);
+                    color += brdf(normal, viewDir, sun, albedo, rough, metallic, f0)
+                            * uSunColor * shadow;
+                }
+
+                for (int i = 0; i < 6; i++) {
                     vec3 delta = uPointPos[i] - vWorld;
                     float distance = length(delta);
-                    vec3 direction = delta / max(distance, 0.001);
+                    if (distance < 1e-3 || uPointRadius[i] <= 0.0) {
+                        continue;
+                    }
+                    vec3 direction = delta / distance;
                     float attenuation = clamp(
                             1.0 - distance / max(uPointRadius[i], 0.001), 0.0, 1.0);
                     attenuation *= attenuation;
-                    float diffuse = max(dot(normal, direction), 0.0);
-                    float specular = pow(max(dot(normal,
-                            normalize(direction + viewDir)), 0.0), 28.0)
-                            * 0.22 * uSpecular;
-                    light += uPointColor[i] * attenuation * (diffuse + specular);
+                    color += brdf(normal, viewDir, direction, albedo, rough,
+                            metallic, f0) * uPointColor[i] * attenuation;
                 }
 
-                vec3 color = albedo * light + uColor * uEmissive;
+                if (uHasEnv > 0.5) {
+                    vec3 reflection = reflect(-viewDir, normal);
+                    vec3 irradiance = textureLod(uEnvMap, envUv(normal), uEnvMip).rgb;
+                    vec3 reflected = textureLod(uEnvMap, envUv(reflection),
+                            rough * uEnvMip).rgb;
+                    vec3 f = fresnelRough(noV, f0, rough);
+                    color += albedo * irradiance * 0.26;
+                    color += reflected * f * (1.0 - rough * 0.6) * 0.9;
+                }
+                color += uAmbient * albedo;
+                color += uColor * uEmissive;
+
                 float cameraDistance = length(uCameraPos - vWorld);
                 float fog = 1.0 - exp(-uFogDensity * uFogDensity
                         * cameraDistance * cameraDistance);
                 color = mix(color, uFogColor, clamp(fog, 0.0, 1.0));
-                color = pow(max(color, vec3(0.0)) * 0.82, vec3(1.0 / 2.2));
-                float luminance = dot(color, vec3(0.299, 0.587, 0.114));
-                color = mix(vec3(luminance), color, 1.12);
+                color = aces(color * 1.0);
+                color = pow(max(color, vec3(0.0)), vec3(1.0 / 2.2));
                 outColor = vec4(color, 1.0);
             }
             """;
@@ -261,6 +395,11 @@ public final class GlRenderer implements Renderer, UiRenderer {
         private Sprite sprite;
     }
 
+    private static final class ModelCommand {
+        private String id;
+        private final Matrix4f model = new Matrix4f();
+    }
+
     private final DesktopWindow window;
     private final FontAtlas font;
     private final Textures textures;
@@ -291,8 +430,11 @@ public final class GlRenderer implements Renderer, UiRenderer {
 
     private final List<DrawCommand> commands = new ArrayList<>();
     private final List<SpriteCommand> sprites = new ArrayList<>();
+    private final List<ModelCommand> modelCommands = new ArrayList<>();
+    private final Map<String, ModelMesh> models = new HashMap<>();
     private int commandCount;
     private int spriteCount;
+    private int modelCount;
 
     private final Matrix4f projection = new Matrix4f();
     private final Matrix4f viewMatrix = new Matrix4f();
@@ -329,10 +471,12 @@ public final class GlRenderer implements Renderer, UiRenderer {
         this.programSprite = compile(VERTEX_SPRITE, FRAGMENT_SPRITE);
         this.programUi = compile(VERTEX_UI, FRAGMENT_UI);
         cacheUniforms(program3d, uniforms3d, "uProj", "uView", "uModel", "uLightVP",
-                "uColor", "uEmissive", "uTexScale", "uSpecular", "uMaterial",
-                "uShadowMap", "uShadowTexel", "uSunDir", "uSunColor", "uAmbient",
-                "uCameraPos", "uFogColor", "uFogDensity", "uPointPos", "uPointColor",
-                "uPointRadius");
+                "uColor", "uEmissive", "uTexScale", "uRoughness", "uMetallic",
+                "uParallax", "uUseUv", "uHasNormal", "uHasRough", "uHasHeight",
+                "uHasEnv", "uEnvMip", "uAlbedo", "uNormalMap", "uRoughMap",
+                "uHeightMap", "uEnvMap", "uShadowMap", "uShadowTexel", "uSunDir",
+                "uSunColor", "uAmbient", "uCameraPos", "uFogColor", "uFogDensity",
+                "uPointPos", "uPointColor", "uPointRadius");
         cacheUniforms(programDepth, uniformsDepth, "uLightVP", "uModel");
         cacheUniforms(programSprite, uniformsSprite, "uProj", "uView", "uSprite");
         cacheUniforms(programUi, uniformsUi, "uProj", "uTexture");
@@ -426,6 +570,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
         spriteBuffer.clear();
         commandCount = 0;
         spriteCount = 0;
+        modelCount = 0;
         uiPassActive = false;
         sceneFlushed = false;
     }
@@ -519,6 +664,46 @@ public final class GlRenderer implements Renderer, UiRenderer {
         command.alpha = alpha;
     }
 
+    @Override
+    public void drawModel(String id, float x, float y, float z,
+                          float yaw, float height) {
+        if (model(id) == null) {
+            return;
+        }
+        ModelCommand command = modelCommandAt(modelCount++);
+        command.id = id;
+        command.model.identity().translate(x, y, z).rotateY(yaw).scale(height);
+    }
+
+    @Override
+    public boolean hasModel(String id) {
+        return model(id) != null;
+    }
+
+    private ModelMesh model(String id) {
+        if (models.containsKey(id)) {
+            return models.get(id);
+        }
+        ModelMesh mesh = null;
+        Path path = Path.of("assets", "models", id + ".mesh");
+        if (Files.isRegularFile(path)) {
+            try {
+                mesh = ModelMesh.load(path);
+            } catch (IOException ex) {
+                mesh = null;
+            }
+        }
+        models.put(id, mesh);
+        return mesh;
+    }
+
+    private ModelCommand modelCommandAt(int index) {
+        while (modelCommands.size() <= index) {
+            modelCommands.add(new ModelCommand());
+        }
+        return modelCommands.get(index);
+    }
+
     private void addCommand(MeshKind kind, float red, float green, float blue,
                             float emissive, Material material, boolean castsShadow) {
         if (commandCount >= 8192) {
@@ -562,7 +747,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
             return;
         }
         sceneFlushed = true;
-        if (commandCount == 0 && spriteCount == 0) {
+        if (commandCount == 0 && spriteCount == 0 && modelCount == 0) {
             return;
         }
         renderShadowMap();
@@ -609,6 +794,17 @@ public final class GlRenderer implements Renderer, UiRenderer {
             GL11.glDrawElements(GL11.GL_TRIANGLES, mesh.indexCount,
                     GL11.GL_UNSIGNED_INT, 0L);
         }
+        for (int i = 0; i < modelCount; i++) {
+            ModelCommand command = modelCommands.get(i);
+            ModelMesh mesh = model(command.id);
+            if (mesh == null) {
+                continue;
+            }
+            uploadMatrix(modelLocation, command.model);
+            mesh.bind();
+            GL11.glDrawElements(GL11.GL_TRIANGLES, mesh.indexCount(),
+                    GL11.GL_UNSIGNED_INT, 0L);
+        }
         GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
         GL11.glViewport(0, 0, width, height);
@@ -616,7 +812,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
     }
 
     private void renderOpaque() {
-        if (commandCount == 0) {
+        if (commandCount == 0 && modelCount == 0) {
             return;
         }
         GL20.glUseProgram(program3d);
@@ -634,7 +830,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 lighting.sunDirection().x, lighting.sunDirection().y,
                 lighting.sunDirection().z);
         GL20.glUniform3f(uniforms3d.get("uSunColor"),
-                lighting.sunColor().x, lighting.sunColor().y, lighting.sunColor().z);
+                lighting.sunColor().x * 1.15f, lighting.sunColor().y * 1.15f,
+                lighting.sunColor().z * 1.15f);
         GL20.glUniform3f(uniforms3d.get("uAmbient"),
                 lighting.ambient().x, lighting.ambient().y, lighting.ambient().z);
         GL20.glUniform3f(uniforms3d.get("uCameraPos"),
@@ -644,14 +841,22 @@ public final class GlRenderer implements Renderer, UiRenderer {
         GL20.glUniform1f(uniforms3d.get("uFogDensity"), lighting.fogDensity());
         GL20.glUniform2f(uniforms3d.get("uShadowTexel"),
                 1f / SHADOW_SIZE, 1f / SHADOW_SIZE);
-        GL20.glUniform1i(uniforms3d.get("uMaterial"), 0);
+        GL20.glUniform1i(uniforms3d.get("uAlbedo"), 0);
         GL20.glUniform1i(uniforms3d.get("uShadowMap"), 1);
+        GL20.glUniform1i(uniforms3d.get("uNormalMap"), 2);
+        GL20.glUniform1i(uniforms3d.get("uRoughMap"), 3);
+        GL20.glUniform1i(uniforms3d.get("uHeightMap"), 4);
+        GL20.glUniform1i(uniforms3d.get("uEnvMap"), 5);
+        GL20.glUniform1f(uniforms3d.get("uHasEnv"), textures.envMap() != 0 ? 1f : 0f);
+        GL20.glUniform1f(uniforms3d.get("uEnvMip"),
+                Math.max(1f, textures.envMipCount() - 1f));
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            FloatBuffer positions = stack.mallocFloat(12);
-            FloatBuffer colors = stack.mallocFloat(12);
-            FloatBuffer radii = stack.mallocFloat(4);
-            for (int i = 0; i < Lighting.MAX_POINT_LIGHTS; i++) {
+            int lights = Lighting.MAX_POINT_LIGHTS;
+            FloatBuffer positions = stack.mallocFloat(lights * 3);
+            FloatBuffer colors = stack.mallocFloat(lights * 3);
+            FloatBuffer radii = stack.mallocFloat(lights);
+            for (int i = 0; i < lights; i++) {
                 Lighting.PointLight light = lighting.pointLight(i);
                 if (light == null) {
                     positions.put(0f).put(0f).put(0f);
@@ -660,7 +865,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 } else {
                     positions.put(light.position().x).put(light.position().y)
                             .put(light.position().z);
-                    colors.put(light.color().x).put(light.color().y).put(light.color().z);
+                    colors.put(light.color().x * 4.0f).put(light.color().y * 4.0f)
+                            .put(light.color().z * 4.0f);
                     radii.put(light.radius());
                 }
             }
@@ -674,24 +880,74 @@ public final class GlRenderer implements Renderer, UiRenderer {
 
         GL13.glActiveTexture(GL13.GL_TEXTURE1);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, shadowTexture);
+        GL13.glActiveTexture(GL13.GL_TEXTURE5);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, textures.envMap());
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
 
         for (int i = 0; i < commandCount; i++) {
             DrawCommand command = commands.get(i);
+            boolean pbr = textures.hasPbr(command.material);
+            float tintScale = pbr
+                    ? 1f / Math.max(0.001f, Math.max(command.red,
+                            Math.max(command.green, command.blue)))
+                    : 1f;
             uploadMatrix(uniforms3d.get("uModel"), command.model);
             GL20.glUniform3f(uniforms3d.get("uColor"),
-                    command.red, command.green, command.blue);
+                    command.red * tintScale, command.green * tintScale,
+                    command.blue * tintScale);
             GL20.glUniform1f(uniforms3d.get("uEmissive"), command.emissive);
+            GL20.glUniform1f(uniforms3d.get("uUseUv"), 0f);
             GL20.glUniform1f(uniforms3d.get("uTexScale"),
                     textureScale(command.material));
-            GL20.glUniform1f(uniforms3d.get("uSpecular"),
-                    specular(command.material));
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, textures.id(command.material));
+            GL20.glUniform1f(uniforms3d.get("uRoughness"),
+                    baseRoughness(command.material));
+            GL20.glUniform1f(uniforms3d.get("uMetallic"),
+                    metallic(command.material));
+            GL20.glUniform1f(uniforms3d.get("uParallax"),
+                    parallax(command.material));
+            GL20.glUniform1f(uniforms3d.get("uHasNormal"), pbr ? 1f : 0f);
+            GL20.glUniform1f(uniforms3d.get("uHasRough"), pbr ? 1f : 0f);
+            GL20.glUniform1f(uniforms3d.get("uHasHeight"),
+                    pbr && parallax(command.material) > 0f ? 1f : 0f);
+            bindTexture(GL13.GL_TEXTURE0, textures.id(command.material));
+            bindTexture(GL13.GL_TEXTURE2, textures.normal(command.material));
+            bindTexture(GL13.GL_TEXTURE3, textures.roughness(command.material));
+            bindTexture(GL13.GL_TEXTURE4, textures.height(command.material));
             Mesh mesh = mesh(command.kind);
             mesh.bind();
             GL11.glDrawElements(GL11.GL_TRIANGLES, mesh.indexCount,
                     GL11.GL_UNSIGNED_INT, 0L);
         }
+
+        if (modelCount > 0) {
+            GL20.glUniform1f(uniforms3d.get("uUseUv"), 1f);
+            GL20.glUniform1f(uniforms3d.get("uTexScale"), 0f);
+            GL20.glUniform3f(uniforms3d.get("uColor"), 1f, 1f, 1f);
+            GL20.glUniform1f(uniforms3d.get("uEmissive"), 0f);
+            GL20.glUniform1f(uniforms3d.get("uRoughness"), 0.62f);
+            GL20.glUniform1f(uniforms3d.get("uMetallic"), 0f);
+            GL20.glUniform1f(uniforms3d.get("uParallax"), 0f);
+            GL20.glUniform1f(uniforms3d.get("uHasNormal"), 0f);
+            GL20.glUniform1f(uniforms3d.get("uHasRough"), 0f);
+            GL20.glUniform1f(uniforms3d.get("uHasHeight"), 0f);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
+            for (int i = 0; i < modelCount; i++) {
+                ModelCommand command = modelCommands.get(i);
+                ModelMesh mesh = model(command.id);
+                if (mesh == null) {
+                    continue;
+                }
+                uploadMatrix(uniforms3d.get("uModel"), command.model);
+                mesh.bind();
+                GL11.glDrawElements(GL11.GL_TRIANGLES, mesh.indexCount(),
+                        GL11.GL_UNSIGNED_INT, 0L);
+            }
+        }
+    }
+
+    private static void bindTexture(int unit, int texture) {
+        GL13.glActiveTexture(unit);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
     }
 
     private void renderSprites() {
@@ -794,12 +1050,34 @@ public final class GlRenderer implements Renderer, UiRenderer {
         };
     }
 
-    private static float specular(Material material) {
+    private static float baseRoughness(Material material) {
         return switch (material) {
-            case METAL -> 1.0f;
-            case GOLD -> 0.9f;
-            case STONE, STONE_DARK, FLOOR -> 0.35f;
-            default -> 0.08f;
+            case METAL, GOLD -> 0.35f;
+            case STONE, STONE_DARK, FLOOR, PLASTER -> 0.82f;
+            case WOOD, WOOD_DARK -> 0.7f;
+            case CLOTH -> 0.9f;
+            case NONE -> 0.6f;
+        };
+    }
+
+    private static float metallic(Material material) {
+        return switch (material) {
+            // Металл без IBL-префильтра выглядит чёрным, если оставить чистую
+            // металличность: даём часть диффузного отклика, как в stylized-PBR.
+            case METAL -> 0.72f;
+            case GOLD -> 0.55f;
+            default -> 0f;
+        };
+    }
+
+    private static float parallax(Material material) {
+        return switch (material) {
+            case STONE, STONE_DARK -> 0.045f;
+            case FLOOR -> 0.035f;
+            case PLASTER -> 0.03f;
+            case WOOD, WOOD_DARK -> 0.025f;
+            case METAL, GOLD -> 0.02f;
+            default -> 0f;
         };
     }
 
@@ -967,6 +1245,11 @@ public final class GlRenderer implements Renderer, UiRenderer {
     }
 
     public void dispose() {
+        for (ModelMesh mesh : models.values()) {
+            if (mesh != null) {
+                mesh.close();
+            }
+        }
         cube.dispose();
         sphere.dispose();
         cylinder.dispose();

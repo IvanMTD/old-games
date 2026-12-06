@@ -9,7 +9,8 @@ import org.joml.Vector3f;
  */
 public final class Lighting {
 
-    public static final int MAX_POINT_LIGHTS = 4;
+    /** Четыре факела зала плюс огненный мяч (и запас на будущие источники). */
+    public static final int MAX_POINT_LIGHTS = 6;
 
     private final Vector3f sunDirection = new Vector3f(-0.42f, -0.62f, -0.66f).normalize();
     private final Vector3f sunColor = new Vector3f(0.40f, 0.34f, 0.26f);

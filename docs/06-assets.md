@@ -62,6 +62,25 @@
 | [Google Fonts](https://fonts.google.com/) | OFL | **Forum**, **PT Serif** (кириллица), **Cinzel** (латиница) |
 | [Poly Haven — HDRIs](https://polyhaven.com/hdris) | CC0 | окружение для кузницы/зала (опционально) |
 
+### 2.6. Уже подключено (CC0)
+
+| Ассет | Файлы | Источник |
+|---|---|---|
+| Каменная кладка (PBR) | `assets/textures/stone/{albedo,normal,roughness,height}.jpg` | [Castle Brick 02 White](https://polyhaven.com/a/castle_brick_02_white) |
+| Каменный пол (PBR) | `assets/textures/floor/*.jpg` | [Cobblestone Floor 08](https://polyhaven.com/a/cobblestone_floor_08) |
+| Доски (PBR) | `assets/textures/wood/*.jpg` | [Wood Planks](https://polyhaven.com/a/wood_planks) |
+| Металл (PBR) | `assets/textures/metal/*.jpg` | [Metal Plate](https://polyhaven.com/a/metal_plate) |
+| Окружение / ambient | `assets/env/castle_zavelstein_cellar_1k.hdr` | [Castle Zavelstein Cellar](https://polyhaven.com/a/castle_zavelstein_cellar) |
+| Напольный факел | `assets/models/wooden_candlestick.mesh` | [Wooden Candlestick](https://polyhaven.com/a/wooden_candlestick) |
+| Гном-толкатель | `assets/models/garden_gnome.mesh` | [Garden Gnome](https://polyhaven.com/a/garden_gnome) |
+
+Атрибуция и лицензии — в [`assets/ATTRIBUTION.md`](../assets/ATTRIBUTION.md),
+перечень для кода — в [`assets/manifest.json`](../assets/manifest.json).
+glTF-модели конвертируются в компактный `.mesh` скриптом
+[`tools/gltf-to-mesh.mjs`](../tools/gltf-to-mesh.mjs) (позиция, нормаль, UV и
+одна diffuse-текстура).
+
+
 ## 3. Рекомендуемый стартовый набор
 
 - **Зал/меню:** Castle Kit (стены, арки, факелы) + Poly Haven (камень, дерево).
@@ -81,6 +100,10 @@
 ```
 
 - Модели: glTF 2.0 (`.glb`), масштаб в метрах, Y-up.
+- Сейчас статичные модели конвертируются в компактный `.mesh`
+  (`tools/gltf-to-mesh.mjs`). Когда понадобятся **риги и скелетные анимации**,
+  правильный путь — модуль **LWJGL Assimp** (`lwjgl-assimp`): он читает glTF/FBX
+  прямо в рантайме, вместе с иерархией костей и клипами.
 - Текстуры: базовая — PNG/WebP; для мобильных — ASTC/ETC2 (или KTX2).
 - Звук: OGG Vorbis для музыки, WAV/OGG для коротких эффектов.
 - Атласы: UI и частицы — в атласах, чтобы уменьшить число draw calls.

@@ -1,7 +1,13 @@
 package ru.morgan.oldgames.desktop.gl;
 
 import java.awt.image.BufferedImage;
+import java.io.InputStream;
+import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.FloatBuffer;
+import java.nio.IntBuffer;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -9,13 +15,19 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL30;
+import org.lwjgl.stb.STBImage;
+import org.lwjgl.system.MemoryStack;
 
 import ru.morgan.oldgames.core.render.Material;
 
 /**
- * Процедурные текстуры зала: камень, дерево, ткань, золото, а также спрайты
- * пламени и ореола. Рисуются Java2D при старте, поэтому у проекта нет внешних
- * ассетов и лицензионных ограничений.
+ * Материалы зала. Сначала пробуем бесплатные PBR-наборы из {@code assets/textures}
+ * (albedo, normal, roughness, height); если файла нет — рисуем процедурную
+ * текстуру Java2D, как в M1. Отдельно загружается CC0 HDRI
+ * {@code assets/env/*.hdr} для заполняющего света и отражений.
+ *
+ * <p>Все внешние текстуры — CC0 (Poly Haven), см. {@code assets/ATTRIBUTION.md}.
+ * Нормал- и height-карты участвуют в параллаксе и пофрагментном освещении.</p>
  */
 final class Textures implements AutoCloseable {
 
@@ -25,29 +37,79 @@ final class Textures implements AutoCloseable {
     private static final int GLOW_SIZE = 128;
     private static final double TAU = Math.PI * 2d;
 
-    private final Map<Material, Integer> materials = new EnumMap<>(Material.class);
+    /** Набор карт одного материала; {@code pbr=false} — процедурный фолбэк. */
+    private record Maps(int albedo, int normal, int roughness, int height, boolean pbr) {
+    }
+
+    private final Map<Material, Maps> materials = new EnumMap<>(Material.class);
     private final int white;
     private final int flame;
     private final int glow;
+    private final int envMap;
+    private final int envMipCount;
 
     Textures() {
-        white = upload(solid(), false);
-        materials.put(Material.STONE, upload(stone(8, 4, 0.55), true));
-        materials.put(Material.STONE_DARK, upload(stone(6, 3, 0.42), true));
-        materials.put(Material.FLOOR, upload(floorSlabs(), true));
-        materials.put(Material.PLASTER, upload(plaster(), true));
-        materials.put(Material.WOOD, upload(wood(0.60, 0.10), true));
-        materials.put(Material.WOOD_DARK, upload(wood(0.44, 0.07), true));
-        materials.put(Material.METAL, upload(metal(0.56, false), true));
-        materials.put(Material.GOLD, upload(metal(0.72, true), true));
-        materials.put(Material.CLOTH, upload(cloth(), true));
-        flame = upload(flameImage(), false);
-        glow = upload(glowImage(), false);
+        white = upload(solid(0xFFFFFFFF), false, false);
+        int flatNormal = upload(solid(0xFF8080FF), false, false);
+        int black = upload(solid(0xFF000000), false, false);
+        int whiteData = upload(solid(0xFFFFFFFF), false, false);
+
+        materials.put(Material.STONE, loadMaterial("stone", stone(8, 4, 0.55),
+                flatNormal, black, whiteData));
+        materials.put(Material.STONE_DARK, loadMaterial("stone", stone(6, 3, 0.42),
+                flatNormal, black, whiteData));
+        materials.put(Material.FLOOR, loadMaterial("floor", floorSlabs(),
+                flatNormal, black, whiteData));
+        materials.put(Material.PLASTER, loadMaterial("stone", plaster(),
+                flatNormal, black, whiteData));
+        materials.put(Material.WOOD, loadMaterial("wood", wood(0.60, 0.10),
+                flatNormal, black, whiteData));
+        materials.put(Material.WOOD_DARK, loadMaterial("wood", wood(0.44, 0.07),
+                flatNormal, black, whiteData));
+        materials.put(Material.METAL, loadMaterial("metal", metal(0.56, false),
+                flatNormal, black, whiteData));
+        materials.put(Material.GOLD, loadMaterial("metal", metal(0.72, true),
+                flatNormal, black, whiteData));
+        // Ткань пока процедурная: в CC0-наборах нет подходящего полотна с
+        // displacement-картой, а параллакс на тонкой ткани не читается.
+        materials.put(Material.CLOTH, new Maps(upload(cloth(), true, true),
+                flatNormal, whiteData, black, false));
+        materials.put(Material.NONE, new Maps(white, flatNormal, whiteData, black, false));
+
+        flame = upload(flameImage(), false, false);
+        glow = upload(glowImage(), false, false);
+
+        Env env = loadEnvironment(Path.of("assets", "env", "castle_zavelstein_cellar_1k.hdr"));
+        envMap = env.id();
+        envMipCount = env.mipCount();
     }
 
     int id(Material material) {
-        Integer id = materials.get(material);
-        return id == null ? white : id;
+        return maps(material).albedo();
+    }
+
+    int normal(Material material) {
+        return maps(material).normal();
+    }
+
+    int roughness(Material material) {
+        return maps(material).roughness();
+    }
+
+    int height(Material material) {
+        return maps(material).height();
+    }
+
+    boolean hasPbr(Material material) {
+        return maps(material).pbr();
+    }
+
+    int envMap() {
+        return envMap;
+    }
+
+    int envMipCount() {
+        return envMipCount;
     }
 
     int flame() {
@@ -58,21 +120,108 @@ final class Textures implements AutoCloseable {
         return glow;
     }
 
-    @Override
-    public void close() {
-        for (int id : materials.values()) {
-            GL11.glDeleteTextures(id);
-        }
-        GL11.glDeleteTextures(white);
-        GL11.glDeleteTextures(flame);
-        GL11.glDeleteTextures(glow);
+    private Maps maps(Material material) {
+        return materials.getOrDefault(material, materials.get(Material.NONE));
     }
 
-    private static BufferedImage solid() {
+    @Override
+    public void close() {
+        java.util.Set<Integer> ids = new java.util.LinkedHashSet<>();
+        for (Maps maps : materials.values()) {
+            ids.add(maps.albedo());
+            ids.add(maps.normal());
+            ids.add(maps.roughness());
+            ids.add(maps.height());
+        }
+        ids.add(white);
+        ids.add(flame);
+        ids.add(glow);
+        if (envMap != 0) {
+            ids.add(envMap);
+        }
+        for (int id : ids) {
+            GL11.glDeleteTextures(id);
+        }
+    }
+
+    // --- Загрузка внешних карт ---
+
+    private static Maps loadMaterial(String folder, BufferedImage fallback,
+                                    int flatNormal, int blackHeight, int whiteRough) {
+        BufferedImage albedo = read(Path.of("assets", "textures", folder, "albedo.jpg"));
+        if (albedo == null) {
+            return new Maps(upload(fallback, true, true), flatNormal, whiteRough, blackHeight,
+                    false);
+        }
+        BufferedImage normal = read(Path.of("assets", "textures", folder, "normal.jpg"));
+        BufferedImage roughness = read(Path.of("assets", "textures", folder, "roughness.jpg"));
+        BufferedImage height = read(Path.of("assets", "textures", folder, "height.jpg"));
+        return new Maps(upload(albedo, true, true),
+                normal == null ? flatNormal : upload(normal, true, false),
+                roughness == null ? whiteRough : upload(roughness, true, false),
+                height == null ? blackHeight : upload(height, true, false),
+                true);
+    }
+
+    private static BufferedImage read(Path path) {
+        if (!Files.isRegularFile(path)) {
+            return null;
+        }
+        try (InputStream in = Files.newInputStream(path)) {
+            return javax.imageio.ImageIO.read(in);
+        } catch (IOException ex) {
+            return null;
+        }
+    }
+
+    private record Env(int id, int mipCount) {
+    }
+
+    private static Env loadEnvironment(Path path) {
+        if (!Files.isRegularFile(path)) {
+            return new Env(0, 0);
+        }
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            IntBuffer width = stack.mallocInt(1);
+            IntBuffer height = stack.mallocInt(1);
+            IntBuffer channels = stack.mallocInt(1);
+            FloatBuffer pixels = STBImage.stbi_loadf(path.toString(), width, height,
+                    channels, 3);
+            if (pixels == null) {
+                return new Env(0, 0);
+            }
+            int w = width.get(0);
+            int h = height.get(0);
+            int id = GL11.glGenTextures();
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, id);
+            GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
+            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGB16F, w, h, 0,
+                    GL11.GL_RGB, GL11.GL_FLOAT, pixels);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER,
+                    GL11.GL_LINEAR_MIPMAP_LINEAR);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER,
+                    GL11.GL_LINEAR);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_REPEAT);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T,
+                    GL12.GL_CLAMP_TO_EDGE);
+            GL30.glGenerateMipmap(GL11.GL_TEXTURE_2D);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+            STBImage.stbi_image_free(pixels);
+            int mips = 1;
+            while ((1 << mips) < Math.max(w, h)) {
+                mips++;
+            }
+            return new Env(id, mips);
+        }
+    }
+
+    // --- Процедурные фолбэки ---
+
+    private static BufferedImage solid(int argb) {
         BufferedImage image = new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < 4; y++) {
             for (int x = 0; x < 4; x++) {
-                image.setRGB(x, y, 0xFFFFFFFF);
+                image.setRGB(x, y, argb);
             }
         }
         return image;
@@ -248,7 +397,7 @@ final class Textures implements AutoCloseable {
         return image;
     }
 
-    private static int upload(BufferedImage image, boolean repeat) {
+    static int upload(BufferedImage image, boolean repeat, boolean srgb) {
         int width = image.getWidth();
         int height = image.getHeight();
         int[] pixels = image.getRGB(0, 0, width, height, null, 0, width);
@@ -266,7 +415,8 @@ final class Textures implements AutoCloseable {
         int texture = GL11.glGenTextures();
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
         GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
-        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, width, height, 0,
+        int internal = srgb ? GL30.GL_SRGB8_ALPHA8 : GL11.GL_RGBA8;
+        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, internal, width, height, 0,
                 GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buffer);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER,
                 GL11.GL_LINEAR_MIPMAP_LINEAR);
