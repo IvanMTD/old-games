@@ -277,28 +277,31 @@ public final class Hall {
                     + 0.08f * (float) Math.sin(t * 12.7d + phase * 2.3d);
 
             // Световой ореол вокруг пламени.
-            renderer.drawSprite(x, TORCH_Y + 0.60f, z, 3.0f, 3.0f,
-                    Sprite.GLOW, 1.0f, 0.42f, 0.12f, 0.34f * flicker);
+            renderer.drawSprite(x, TORCH_Y + 0.95f, z, 5.0f, 5.0f,
+                    Sprite.GLOW, 1.0f, 0.42f, 0.12f, 0.55f * flicker);
 
-            // Пламя: внешний язык и более яркая сердцевина.
-            float height = 1.80f + 0.14f * (float) Math.sin(t * 9.3d + phase);
-            float width = 0.92f + 0.08f * (float) Math.sin(t * 11.1d + phase);
-            renderer.drawSprite(x, TORCH_Y + 0.38f + height * 0.5f, z,
-                    width, height, Sprite.FLAME, 1.0f, 0.46f, 0.13f, 0.92f);
-            renderer.drawSprite(x, TORCH_Y + 0.30f + height * 0.42f, z,
-                    width * 0.58f, height * 0.72f, Sprite.FLAME,
-                    1.0f, 0.82f, 0.38f, 0.80f);
+            // Пламя: широкий внешний язык, тёплая середина и белое ядро.
+            float height = 2.55f + 0.20f * (float) Math.sin(t * 9.3d + phase);
+            float width = 1.35f + 0.12f * (float) Math.sin(t * 11.1d + phase);
+            renderer.drawSprite(x, TORCH_Y + 0.10f + height * 0.5f, z,
+                    width, height, Sprite.FLAME, 1.0f, 0.40f, 0.10f, 1.0f);
+            renderer.drawSprite(x, TORCH_Y + 0.08f + height * 0.40f, z,
+                    width * 0.66f, height * 0.72f, Sprite.FLAME,
+                    1.0f, 0.72f, 0.25f, 0.95f);
+            renderer.drawSprite(x, TORCH_Y + 0.06f + height * 0.26f, z,
+                    width * 0.34f, height * 0.42f, Sprite.FLAME,
+                    1.0f, 0.95f, 0.65f, 0.90f);
 
             // Искры, поднимающиеся над чашей.
-            for (int spark = 0; spark < 3; spark++) {
-                float life = (t * 0.45f + spark / 3f + i * 0.31f) % 1f;
+            for (int spark = 0; spark < 5; spark++) {
+                float life = (t * 0.45f + spark / 5f + i * 0.31f) % 1f;
                 float drift = (float) Math.sin(t * 1.9d + spark * 2.3d + phase);
                 renderer.drawSprite(
-                        x + drift * 0.24f * life,
-                        TORCH_Y + 0.55f + life * 1.5f,
-                        z + (float) Math.cos(t * 1.4d + spark + phase) * 0.20f * life,
-                        0.09f, 0.09f, Sprite.GLOW,
-                        1.0f, 0.50f, 0.14f, 0.70f * (1f - life));
+                        x + drift * 0.30f * life,
+                        TORCH_Y + 0.45f + life * 2.1f,
+                        z + (float) Math.cos(t * 1.4d + spark + phase) * 0.24f * life,
+                        0.11f, 0.11f, Sprite.GLOW,
+                        1.0f, 0.52f, 0.15f, 0.85f * (1f - life));
             }
         }
 

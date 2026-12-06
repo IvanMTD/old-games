@@ -19,9 +19,9 @@ import ru.morgan.oldgames.core.render.Sprite;
 final class PongScene {
 
     private static final int BALL_LIGHT = 4;
-    private static final float TRAIL_LIFE = 0.32f;
-    private static final float TRAIL_STEP = 0.14f;
-    private static final int MAX_TRAIL = 48;
+    private static final float TRAIL_LIFE = 0.46f;
+    private static final float TRAIL_STEP = 0.10f;
+    private static final int MAX_TRAIL = 72;
     private static final Vector3f BALL_COLOR = new Vector3f(1.0f, 0.55f, 0.16f);
 
     private record TrailPoint(float x, float y, float z, double born) {
@@ -50,13 +50,13 @@ final class PongScene {
                 PongArena.PADDLE_HALF_THICKNESS, 0.7f, halfHeight,
                 0.46f, 0.16f, 0.13f, 0.03f, Material.WOOD_DARK, true);
 
-        // Гномы толкают блоки: стоят на столе за ракеткой и смотрят в поле.
-        float gnomeHeight = Math.max(3.2f, paddleHalfHeight * 1.8f);
+        // Гномы с фонарями стоят на столе за ракетками и смотрят в поле.
+        float gnomeHeight = Math.max(2.6f, paddleHalfHeight * 1.4f);
         float bob = 0.05f * (float) Math.sin(timeSeconds * 7.0d);
         renderer.drawModel("garden_gnome", -PongArena.PADDLE_X - 1.30f,
-                0.02f + bob, playerY, (float) Math.toRadians(180d), gnomeHeight);
+                0.02f + bob, playerY, (float) Math.toRadians(90d), gnomeHeight);
         renderer.drawModel("garden_gnome", PongArena.PADDLE_X + 1.30f,
-                0.02f - bob, aiY, 0f, gnomeHeight);
+                0.02f - bob, aiY, (float) Math.toRadians(-90d), gnomeHeight);
 
         drawTrail(renderer, timeSeconds);
         drawFireball(renderer, ballX, ballY, timeSeconds);
@@ -84,7 +84,9 @@ final class PongScene {
             // Подача или новый раунд: старый шлейф не должен тянуться через стол.
             trail.clear();
         } else if (distance >= TRAIL_STEP) {
-            trail.add(new TrailPoint(ballX, ballY, PongArena.BALL_CENTER_Y, timeSeconds));
+            // Y — высота над столом, Z — игровая координата мяча: если положить
+            // их наоборот, шлейф улетает от мяча в сторону.
+            trail.add(new TrailPoint(ballX, PongArena.BALL_CENTER_Y, ballY, timeSeconds));
             lastX = ballX;
             lastY = ballY;
         }
@@ -102,14 +104,13 @@ final class PongScene {
             float age = (float) (timeSeconds - point.born());
             float life = Math.max(0f, 1f - age / TRAIL_LIFE);
             float flicker = 0.85f + 0.15f * (float) Math.sin(timeSeconds * 19d + i * 1.7d);
-            float size = 0.18f + 0.34f * life;
-            renderer.drawSprite(point.x(), point.y(), point.z(), size, size,
-                    Sprite.GLOW, 1.0f, 0.44f, 0.12f, 0.42f * life * life * flicker);
-            if ((i & 1) == 0) {
-                renderer.drawSprite(point.x(), point.y() + 0.05f, point.z(),
-                        size * 0.9f, size * 1.5f, Sprite.FLAME,
-                        1.0f, 0.62f, 0.20f, 0.30f * life * life * flicker);
-            }
+            float size = 0.20f + 0.38f * life;
+            renderer.drawSprite(point.x(), point.y() + 0.04f, point.z(),
+                    size * 2.8f, size * 2.8f, Sprite.GLOW,
+                    1.0f, 0.45f, 0.12f, 0.55f * life * flicker);
+            renderer.drawSprite(point.x(), point.y(), point.z(),
+                    size, size * 1.7f, Sprite.GLOW,
+                    1.0f, 0.78f, 0.32f, 0.70f * life * flicker);
         }
     }
 

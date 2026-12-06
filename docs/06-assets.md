@@ -72,7 +72,7 @@
 | Металл (PBR) | `assets/textures/metal/*.jpg` | [Metal Plate](https://polyhaven.com/a/metal_plate) |
 | Окружение / ambient | `assets/env/castle_zavelstein_cellar_1k.hdr` | [Castle Zavelstein Cellar](https://polyhaven.com/a/castle_zavelstein_cellar) |
 | Напольный факел | `assets/models/wooden_candlestick.mesh` | [Wooden Candlestick](https://polyhaven.com/a/wooden_candlestick) |
-| Гном-толкатель | `assets/models/garden_gnome.mesh` | [Garden Gnome](https://polyhaven.com/a/garden_gnome) |
+| Гном с фонарём | `assets/models/garden_gnome.mesh` | [Garden Gnome](https://polyhaven.com/a/garden_gnome) |
 
 Атрибуция и лицензии — в [`assets/ATTRIBUTION.md`](../assets/ATTRIBUTION.md),
 перечень для кода — в [`assets/manifest.json`](../assets/manifest.json).

@@ -86,8 +86,9 @@ Gradle-проект так и не был подключён. В репозит�
 | ![Меню с PBR](docs/screenshots/pbr/after/01-main-menu.png) | ![Понг с огненным мячом](docs/screenshots/pbr/after/05-pong.png) |
 
 Текстуры берутся из CC0-наборов Poly Haven (albedo/normal/roughness/height,
-offset-parallax), окружение — CC0 HDRI, напольные факелы и гномы-толкатели —
+offset-parallax), окружение — CC0 HDRI, напольные факелы и гномы с фонарями —
 CC0-модели. До/после и ограничения — [docs/screenshots/pbr](docs/screenshots/pbr/README.md),
+исправление UV моделей, огня и шлейфа мяча — [gnome-fire](docs/screenshots/gnome-fire/README.md),
 лицензии — [assets/ATTRIBUTION.md](assets/ATTRIBUTION.md).
 
 ## Что уже есть

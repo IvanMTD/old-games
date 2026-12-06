@@ -68,8 +68,16 @@ final class ModelMesh implements AutoCloseable {
                 readFloat(in);
             }
             ByteBuffer vertices = BufferUtils.createByteBuffer(vertexCount * 8 * 4);
-            for (int i = 0; i < vertexCount * 8; i++) {
-                vertices.putFloat(readFloat(in));
+            for (int i = 0; i < vertexCount; i++) {
+                for (int component = 0; component < 8; component++) {
+                    float value = readFloat(in);
+                    // glTF считает V от верхней кромки текстуры, а OpenGL — от
+                    // нижней: без переворота лицо гнома натягивалось бородой.
+                    if (component == 7) {
+                        value = 1f - value;
+                    }
+                    vertices.putFloat(value);
+                }
             }
             vertices.flip();
             ByteBuffer indices = BufferUtils.createByteBuffer(indexCount * 4);
