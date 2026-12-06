@@ -20,6 +20,18 @@ Gradle-проект (`core` + `desktop`), фиксированный шаг си
 Управление в Понге: `W/S`, `↑/↓` или мышь по вертикали; `Esc` — пауза.
 Остальные игры показываются в списке как «Скоро».
 
+### Запуск из IntelliJ IDEA
+
+1. `File → Open` → корень проекта с `build.gradle.kts`, дождаться синхронизации Gradle.
+2. Запустить одним из способов:
+   - в панели `Gradle`: `desktop → Tasks → application → run`;
+   - открыть `desktop/src/main/java/ru/morgan/oldgames/desktop/DesktopLauncher.java`
+     и нажать ▶ на `public static void main`.
+3. Если создаёте конфигурацию `Application` вручную — `Main class`:
+   `ru.morgan.oldgames.desktop.DesktopLauncher`, `Use classpath of module` —
+   модуль, в котором лежит этот класс.
+4. Нужен JDK 17 (`File → Project Structure → Project SDK`).
+
 ```powershell
 # все тесты (ядро + H2)
 .\gradlew.bat test
