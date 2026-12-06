@@ -148,7 +148,7 @@ old-games/
 │     ├─ ui/                          # UiNode, UiRenderer, тема, виджеты
 │     ├─ game/                        # Game, GameContext, LevelConfig, LevelOutcome
 │     ├─ game/pong|tennis|snake|...   # по модулю на игру
-│     ├─ progress/                    # RunService, Scoring, TimeService, Records
+│     ├─ progress/                    # RunService, LevelRules, Scoring, TimeService, Records
 │     ├─ save/                        # SaveRepository, SaveService, модели
 │     ├─ input/                       # InputState, Action, InputMap
 │     ├─ render/                      # Renderer, Camera, Mesh, Material, Scene
@@ -208,6 +208,7 @@ public interface Game {
 
 ```java
 public record LevelConfig(int levelNo, long seed, Difficulty difficulty,
+                          long scoreTarget, int scoreMultiplier,
                           Map<String, String> params) {}
 public record LevelOutcome(Status status, long score, long timeMs, int attempts) {
     public enum Status { RUNNING, COMPLETED, FAILED }
@@ -215,9 +216,17 @@ public record LevelOutcome(Status status, long score, long timeMs, int attempts)
 ```
 
 `GameContext` даёт игре только разрешённые возможности: `audio()`, `assets()`,
-`hud()`, `addScore(long)`, `random()`, `elapsedSeconds()`. Игра не трогает БД, файлы,
-экраны и глобальное состояние — за это отвечает ядро. Такая граница позволяет
-тестировать игру headless и разрабатывать её параллельно с другими.
+`hud()`, `score()`, `target()`, `multiplier()`, `addScore(long base)`, `random()`,
+`elapsedSeconds()`. `addScore` применяет множитель уровня; порог проверяет ядро, а
+не игра. `LevelOutcome.COMPLETED` означает «игровая цель выполнена»;
+`RunService` сравнивает счёт с `scoreTarget` и выносит `PASSED` / `MISSED_TARGET`
+(см. [07-levels.md](07-levels.md)). Игра не трогает БД, файлы, экраны и глобальное
+состояние — за это отвечает ядро. Такая граница позволяет тестировать игру
+headless и разрабатывать её параллельно с другими.
+
+Пороги очков и множители уровней — единая таблица `LevelRules` в `progress/`,
+общая для всех игр; числа не дублируются в модулях игр. Полная спецификация
+правил, трактовок и баланса — в [07-levels.md](07-levels.md).
 
 ## 5. Игровой цикл
 
@@ -350,6 +359,9 @@ Android-десугарингом и локальным JDK 17), при необ�
 
 - **Юнит-тесты ядра** (JUnit 5): правила игр, подсчёт очков, состояния прохождения,
   детерминизм `levelConfig(seed, level)`.
+- **Правила уровней**: `LevelRules` (10 порогов, тиры множителей, ×100 на 7–10),
+  вердикты `PASSED` / `MISSED_TARGET` / `FAILED`, сумма `total_score`, рекорд на
+  10-м уровне.
 - **Тесты БД** на H2 in-memory с той же схемой: миграции, транзакция чекпойнта,
   upsert рекордов, каскадное удаление.
 - **Headless-симуляции**: игра прогоняется N тиков со скриптованным вводом,
@@ -381,6 +393,7 @@ Android-десугарингом и локальным JDK 17), при необ�
 | libGDX-путь меняет стек | Архитектура | Решить до M1; на десктопе LWJGL 3 остаётся |
 | «Полностью 3D» vs классическая механика | Ожидания | 2.5D-доска в 3D-сцене; согласовать на M1 |
 | 10 уровней Понга/Тенниса | Контент | Уровни = сложность ИИ/скорость, а не арены |
+| Порог очков vs цель игры | Уровень невыполним или тривиален | Порог — допуск, а не финиш; нормировка базовой цены действий и плейтест ([07](07-levels.md)) |
 | Параллельная разработка игр | Конфликты, рассинхрон | Заморозить Game SPI, изоляция папок, один реестр |
 
 ## 17. ADR-журнал
@@ -394,3 +407,4 @@ Android-десугарингом и локальным JDK 17), при необ�
 | ADR-005 | glTF + jgltf, SDF-шрифты, собственный UI | принят |
 | ADR-006 | `SaveRepository`: H2 на десктопе, SQLite на мобильных | принят |
 | ADR-007 | Gradle multi-project | принят |
+| ADR-008 | Порог очков — допуск; один активный множитель уровня, без стека | принят (проверить на плейтесте) |
