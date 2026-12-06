@@ -1,0 +1,480 @@
+package ru.morgan.oldgames.core.screens;
+
+import ru.morgan.oldgames.core.App;
+import ru.morgan.oldgames.core.game.LevelConfig;
+import ru.morgan.oldgames.core.game.LevelOutcome;
+import ru.morgan.oldgames.core.input.InputState;
+import ru.morgan.oldgames.core.progress.GameSession;
+import ru.morgan.oldgames.core.progress.LevelReport;
+import ru.morgan.oldgames.core.progress.Verdict;
+import ru.morgan.oldgames.core.render.Renderer;
+import ru.morgan.oldgames.core.render.TextAlign;
+import ru.morgan.oldgames.core.render.UiRenderer;
+import ru.morgan.oldgames.core.save.SaveFailures;
+import ru.morgan.oldgames.core.screen.Screen;
+import ru.morgan.oldgames.core.ui.Rect;
+import ru.morgan.oldgames.core.ui.Theme;
+import ru.morgan.oldgames.core.ui.UiButton;
+import ru.morgan.oldgames.core.ui.UiLabel;
+import ru.morgan.oldgames.core.ui.UiLayer;
+import ru.morgan.oldgames.core.ui.UiPanel;
+import ru.morgan.oldgames.core.util.Format;
+
+/**
+ * Игровой экран: отсчёт, HUD, пауза, сохранение чекпойнта и результат уровня.
+ * Игра рисует только сцену; HUD, проверка порога и запись — у ядра.
+ */
+public final class PlayScreen implements Screen {
+
+    private enum State {
+        COUNTDOWN,
+        PLAYING,
+        PAUSED,
+        SAVING,
+        RESULT,
+        SAVE_ERROR
+    }
+
+    private static final float COUNTDOWN_SECONDS = 3.0f;
+
+    private final App app;
+    private final UiLayer overlay = new UiLayer();
+
+    private GameSession session;
+    private State state = State.COUNTDOWN;
+    private float countdown = COUNTDOWN_SECONDS;
+    private LevelReport report;
+    private long submittedTimeMs;
+    private String saveError = "";
+
+    private boolean overlayDirty = true;
+    private float overlayWidth = -1f;
+    private float overlayHeight = -1f;
+
+    public PlayScreen(App app) {
+        this.app = app;
+    }
+
+    @Override
+    public void onShow() {
+        if (session == null) {
+            startLevel();
+        }
+    }
+
+    private void startLevel() {
+        session = app.runs().beginLevel();
+        session.start();
+        state = State.COUNTDOWN;
+        countdown = COUNTDOWN_SECONDS;
+        report = null;
+        saveError = "";
+        overlayDirty = true;
+    }
+
+    private void restartLevel() {
+        if (session.training()) {
+            session = app.runs().beginTraining(session.config().levelNo());
+        } else {
+            session = app.runs().restartLevel();
+        }
+        session.start();
+        state = State.COUNTDOWN;
+        countdown = COUNTDOWN_SECONDS;
+        report = null;
+        saveError = "";
+        overlayDirty = true;
+    }
+
+    @Override
+    public void update(double dt, InputState input, UiRenderer ui) {
+        ensureOverlay(ui);
+        switch (state) {
+            case COUNTDOWN -> {
+                countdown -= (float) dt;
+                if (countdown <= 0f) {
+                    state = State.PLAYING;
+                    session.markTimerStarted();
+                }
+            }
+            case PLAYING -> {
+                if (pausePressed(input)) {
+                    state = State.PAUSED;
+                    session.pauseTimer();
+                    overlayDirty = true;
+                    return;
+                }
+                session.update(dt, input);
+                LevelOutcome outcome = session.outcome();
+                if (outcome.finished()) {
+                    submit(outcome);
+                }
+            }
+            case PAUSED -> {
+                if (pausePressed(input)) {
+                    state = State.PLAYING;
+                    session.resumeTimer();
+                    overlayDirty = true;
+                } else {
+                    overlay.update(input, ui);
+                }
+            }
+            case RESULT -> {
+                overlay.update(input, ui);
+                if (input.cancel() || input.isPressed(ru.morgan.oldgames.core.input.Action.CANCEL)) {
+                    goToMenu();
+                }
+            }
+            case SAVE_ERROR -> overlay.update(input, ui);
+            case SAVING -> {
+                // Ждём чекпойнт; ввод не обрабатываем.
+            }
+        }
+    }
+
+    private boolean pausePressed(InputState input) {
+        return input.pause()
+                || input.isPressed(ru.morgan.oldgames.core.input.Action.PAUSE);
+    }
+
+    private void submit(LevelOutcome outcome) {
+        if (state == State.SAVING || state == State.RESULT) {
+            return;
+        }
+        submittedTimeMs = session.elapsedMillis();
+        state = State.SAVING;
+        overlayDirty = true;
+        app.runs().submit(session, submittedTimeMs).whenComplete((result, failure) ->
+                app.post(() -> {
+                    if (failure != null) {
+                        saveError = SaveFailures.message(failure);
+                        state = State.SAVE_ERROR;
+                    } else {
+                        report = result;
+                        state = State.RESULT;
+                    }
+                    overlayDirty = true;
+                }));
+    }
+
+    private void retrySave() {
+        if (state != State.SAVE_ERROR) {
+            return;
+        }
+        state = State.SAVING;
+        overlayDirty = true;
+        app.runs().submit(session, submittedTimeMs).whenComplete((result, failure) ->
+                app.post(() -> {
+                    if (failure != null) {
+                        saveError = SaveFailures.message(failure);
+                        state = State.SAVE_ERROR;
+                    } else {
+                        report = result;
+                        state = State.RESULT;
+                    }
+                    overlayDirty = true;
+                }));
+    }
+
+    private void nextLevel() {
+        if (report == null) {
+            return;
+        }
+        if (report.runCompleted()) {
+            LevelReport finished = report;
+            app.runs().summary().whenComplete((summary, failure) -> app.post(() -> {
+                if (failure != null) {
+                    goToMenu();
+                    return;
+                }
+                app.screens().replace(new SummaryScreen(app, finished.newRecord()));
+            }));
+            return;
+        }
+        startLevel();
+    }
+
+    private void repeatLevel() {
+        if (report == null) {
+            return;
+        }
+        session = app.runs().beginTraining(report.levelNo());
+        session.start();
+        state = State.COUNTDOWN;
+        countdown = COUNTDOWN_SECONDS;
+        report = null;
+        saveError = "";
+        overlayDirty = true;
+    }
+
+    private void retryAttempt() {
+        session = app.runs().beginLevel();
+        session.start();
+        state = State.COUNTDOWN;
+        countdown = COUNTDOWN_SECONDS;
+        report = null;
+        saveError = "";
+        overlayDirty = true;
+    }
+
+    private void goToMenu() {
+        app.runs().leaveSession();
+        app.screens().reset(new MainMenuScreen(app));
+    }
+
+    @Override
+    public void render(Renderer renderer, double alpha) {
+        renderer.beginFrame();
+        session.render(renderer, alpha);
+        drawHud(renderer.ui(), renderer);
+        if (state == State.COUNTDOWN) {
+            drawCountdown(renderer.ui());
+        }
+        if (state == State.PAUSED || state == State.RESULT
+                || state == State.SAVE_ERROR || state == State.SAVING) {
+            ensureOverlay(renderer.ui());
+            overlay.render(renderer.ui(), app.theme());
+        }
+        renderer.endFrame();
+    }
+
+    @Override
+    public void onExit() {
+        app.runs().leaveSession();
+    }
+
+    private void ensureOverlay(UiRenderer ui) {
+        float width = ui.width();
+        float height = ui.height();
+        if (!overlayDirty && width == overlayWidth && height == overlayHeight) {
+            return;
+        }
+        overlayWidth = width;
+        overlayHeight = height;
+        overlayDirty = false;
+        overlay.clear();
+        switch (state) {
+            case PAUSED -> buildPause(ui);
+            case RESULT -> buildResult(ui);
+            case SAVE_ERROR -> buildSaveError(ui);
+            case SAVING -> buildSaving(ui);
+            default -> {
+                // Для игровых состояний оверлея нет.
+            }
+        }
+    }
+
+    private void buildPause(UiRenderer ui) {
+        float width = ui.width();
+        float height = ui.height();
+        overlay.add(new UiPanel(new Rect(0f, 0f, width, height), 0x99080504, 0, 0f));
+        float panelWidth = Math.min(460f, width * 0.6f);
+        float panelHeight = 400f;
+        float x = (width - panelWidth) / 2f;
+        float y = (height - panelHeight) / 2f;
+        overlay.add(new UiPanel(new Rect(x, y, panelWidth, panelHeight),
+                app.theme().panelFill(), app.theme().gold(), 2f));
+        overlay.add(new UiLabel(new Rect(x, y + 28f, panelWidth, 44f), str("play.pause"),
+                32f, app.theme().textPrimary(), TextAlign.CENTER));
+        float buttonWidth = panelWidth - 80f;
+        float buttonX = x + 40f;
+        float buttonY = y + 96f;
+        overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 48f),
+                str("play.resume"), UiButton.Style.PRIMARY, () -> {
+                    state = State.PLAYING;
+                    session.resumeTimer();
+                    overlayDirty = true;
+                }));
+        buttonY += 58f;
+        overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 48f),
+                str("play.restart"), UiButton.Style.SECONDARY, this::restartLevel));
+        buttonY += 58f;
+        overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 48f),
+                str("play.pauseSettings"), UiButton.Style.SECONDARY,
+                () -> app.screens().push(new SettingsScreen(app))));
+        buttonY += 58f;
+        overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 48f),
+                str("play.pauseMenu"), UiButton.Style.QUIET, this::goToMenu));
+    }
+
+    private void buildSaving(UiRenderer ui) {
+        float width = ui.width();
+        float height = ui.height();
+        overlay.add(new UiPanel(new Rect(0f, 0f, width, height), 0x99080504, 0, 0f));
+        overlay.add(new UiLabel(new Rect(0f, height / 2f - 24f, width, 40f),
+                str("play.loading"), 26f, app.theme().textPrimary(), TextAlign.CENTER));
+    }
+
+    private void buildSaveError(UiRenderer ui) {
+        float width = ui.width();
+        float height = ui.height();
+        overlay.add(new UiPanel(new Rect(0f, 0f, width, height), 0xAA080504, 0, 0f));
+        float panelWidth = Math.min(620f, width * 0.7f);
+        float panelHeight = 280f;
+        float x = (width - panelWidth) / 2f;
+        float y = (height - panelHeight) / 2f;
+        overlay.add(new UiPanel(new Rect(x, y, panelWidth, panelHeight),
+                app.theme().panelFill(), app.theme().danger(), 2f));
+        overlay.add(new UiLabel(new Rect(x + 24f, y + 28f, panelWidth - 48f, 40f),
+                str("play.saveError"), 26f, app.theme().danger(), TextAlign.CENTER));
+        UiLabel message = new UiLabel(new Rect(x + 24f, y + 76f, panelWidth - 48f, 60f),
+                saveError, 18f, app.theme().textSecondary(), TextAlign.CENTER);
+        message.setMaxWidth(panelWidth - 48f);
+        overlay.add(message);
+        float buttonWidth = (panelWidth - 72f) / 2f;
+        overlay.add(new UiButton(new Rect(x + 24f, y + panelHeight - 80f, buttonWidth, 50f),
+                str("play.saveRetry"), UiButton.Style.PRIMARY, this::retrySave));
+        overlay.add(new UiButton(new Rect(x + 48f + buttonWidth, y + panelHeight - 80f,
+                buttonWidth, 50f), str("common.toMenu"), UiButton.Style.SECONDARY,
+                this::goToMenu));
+    }
+
+    private void buildResult(UiRenderer ui) {
+        float width = ui.width();
+        float height = ui.height();
+        overlay.add(new UiPanel(new Rect(0f, 0f, width, height), 0xAA080504, 0, 0f));
+        float panelWidth = Math.min(680f, width * 0.76f);
+        float panelHeight = 520f;
+        float x = (width - panelWidth) / 2f;
+        float y = (height - panelHeight) / 2f;
+        int border = report.passed() ? app.theme().gold() : app.theme().danger();
+        overlay.add(new UiPanel(new Rect(x, y, panelWidth, panelHeight),
+                app.theme().panelFill(), border, 2f));
+
+        String title;
+        if (report.training() && report.passed()) {
+            title = format("play.result.passed", report.levelNo());
+        } else if (report.verdict() == Verdict.PASSED) {
+            title = format("play.result.passed", report.levelNo());
+        } else if (report.verdict() == Verdict.MISSED_TARGET) {
+            title = str("play.result.missed");
+        } else {
+            title = str("play.result.failed");
+        }
+        overlay.add(new UiLabel(new Rect(x + 24f, y + 24f, panelWidth - 48f, 44f),
+                title, 30f, report.passed() ? app.theme().gold() : app.theme().danger(),
+                TextAlign.CENTER));
+
+        float lineY = y + 84f;
+        float padding = 40f;
+        addResultLine(x + padding, lineY, panelWidth - padding * 2f,
+                format("play.result.score", Format.score(report.score()),
+                        Format.score(report.target())), 20f);
+        lineY += 32f;
+        if (report.verdict() == Verdict.MISSED_TARGET) {
+            addResultLine(x + padding, lineY, panelWidth - padding * 2f,
+                    format("play.result.missing", Format.score(report.missing())), 19f);
+            lineY += 30f;
+        }
+        addResultLine(x + padding, lineY, panelWidth - padding * 2f,
+                format("play.result.base", Format.score(report.baseScore())), 18f);
+        lineY += 28f;
+        addResultLine(x + padding, lineY, panelWidth - padding * 2f,
+                format("play.result.threshold", Format.score(report.target())
+                        + " · ×" + report.multiplier()), 18f);
+        lineY += 28f;
+        addResultLine(x + padding, lineY, panelWidth - padding * 2f,
+                format("play.result.time", Format.time(report.timeMs())), 18f);
+        lineY += 28f;
+        addResultLine(x + padding, lineY, panelWidth - padding * 2f,
+                format("play.result.attempts", report.attempts()), 18f);
+        lineY += 30f;
+        if (report.training()) {
+            addResultLine(x + padding, lineY, panelWidth - padding * 2f,
+                    str("play.result.training"), 16f);
+            lineY += 26f;
+        }
+        if (report.newRecord()) {
+            addResultLine(x + padding, lineY, panelWidth - padding * 2f,
+                    str("play.result.newRecord"), 20f);
+        }
+
+        float buttonWidth = (panelWidth - 96f) / 3f;
+        float buttonY = y + panelHeight - 78f;
+        float buttonX = x + 32f;
+        if (report.passed()) {
+            overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 50f),
+                    str("common.next"), UiButton.Style.PRIMARY, this::nextLevel));
+        } else {
+            overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 50f),
+                    str("common.repeat"), UiButton.Style.PRIMARY, this::retryAttempt));
+        }
+        buttonX += buttonWidth + 16f;
+        if (report.passed() && !report.training()) {
+            overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 50f),
+                    str("common.repeat"), UiButton.Style.SECONDARY, this::repeatLevel));
+        }
+        buttonX += buttonWidth + 16f;
+        overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 50f),
+                str("common.toMenu"), UiButton.Style.QUIET, this::goToMenu));
+    }
+
+    private void addResultLine(float x, float y, float width, String text, float size) {
+        overlay.add(new UiLabel(new Rect(x, y, width, size + 8f), text, size,
+                app.theme().textSecondary(), TextAlign.CENTER));
+    }
+
+    private void drawHud(UiRenderer ui, Renderer renderer) {
+        Theme theme = app.theme();
+        LevelConfig config = session.config();
+        long score = session.context().score();
+        long target = config.scoreTarget();
+        int multiplier = config.scoreMultiplier();
+        float width = ui.width();
+
+        ui.rect(20f, 18f, width - 40f, 74f, theme.panelFill());
+        ui.rectOutline(20f, 18f, width - 40f, 74f, 1.5f, theme.panelBorder());
+
+        ui.text(format("play.score", Format.score(score), Format.score(target)),
+                38f, 28f, 19f, theme.textPrimary(), TextAlign.LEFT);
+        ui.rect(38f, 58f, 240f, 9f, theme.woodDark());
+        float ratio = target <= 0L ? 0f : Math.min(1f, (float) score / (float) target);
+        ui.rect(38f, 58f, 240f * ratio, 9f, theme.gold());
+        ui.rectOutline(38f, 58f, 240f, 9f, 1.5f, theme.panelBorder());
+
+        boolean accent = multiplier >= 100;
+        ui.rect(298f, 30f, 92f, 36f, accent ? theme.red() : theme.woodDark());
+        ui.rectOutline(298f, 30f, 92f, 36f, 1.5f, accent ? theme.torch() : theme.gold());
+        ui.text(format("play.multiplier", multiplier), 344f, 37f, 20f,
+                accent ? theme.textPrimary() : theme.gold(), TextAlign.CENTER);
+
+        ui.text(format("play.level", config.levelNo()), width / 2f, 30f, 22f,
+                theme.textPrimary(), TextAlign.CENTER);
+        ui.text(session.context().hud().left(), width / 2f, 58f, 24f,
+                theme.gold(), TextAlign.CENTER);
+
+        ui.text(Format.time(session.elapsedMillis()), width - 38f, 28f, 20f,
+                theme.textPrimary(), TextAlign.RIGHT);
+        ui.text(session.context().hud().center(), width - 38f, 56f, 17f,
+                theme.textSecondary(), TextAlign.RIGHT);
+
+        if (!app.platform().touch()) {
+            ui.text(str("play.pauseHint"), width - 38f, ui.height() - 34f, 16f,
+                    theme.textSecondary(), TextAlign.RIGHT);
+        }
+    }
+
+    private void drawCountdown(UiRenderer ui) {
+        Theme theme = app.theme();
+        int digit = Math.max(1, (int) Math.ceil(countdown));
+        float centerY = ui.height() * 0.38f;
+        ui.rect(0f, 0f, ui.width(), ui.height(), 0x33000000);
+        ui.text(Integer.toString(digit), ui.width() / 2f, centerY, 110f,
+                theme.gold(), TextAlign.CENTER);
+        ui.text(str("play.countdown"), ui.width() / 2f, centerY + 130f, 24f,
+                theme.textPrimary(), TextAlign.CENTER);
+        String controls = str("game." + session.game().code() + ".controls");
+        ui.text(controls, ui.width() / 2f, centerY + 168f, 18f,
+                theme.textSecondary(), TextAlign.CENTER);
+        ui.text(format("play.feature", session.config().scoreMultiplier()),
+                ui.width() / 2f, centerY + 200f, 20f, theme.gold(), TextAlign.CENTER);
+    }
+
+    private String str(String key) {
+        return app.strings().get(key);
+    }
+
+    private String format(String key, Object... args) {
+        return app.strings().format(key, args);
+    }
+}

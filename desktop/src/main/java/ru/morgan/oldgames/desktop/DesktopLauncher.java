@@ -1,0 +1,278 @@
+package ru.morgan.oldgames.desktop;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.Set;
+
+import org.lwjgl.BufferUtils;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.stb.STBImageWrite;
+import org.lwjgl.system.MemoryStack;
+
+import ru.morgan.oldgames.core.App;
+import ru.morgan.oldgames.core.concurrent.Threads;
+import ru.morgan.oldgames.core.input.InputState;
+import ru.morgan.oldgames.core.loop.FixedStep;
+import ru.morgan.oldgames.core.progress.LevelRules;
+import ru.morgan.oldgames.core.render.UiRenderer;
+import ru.morgan.oldgames.core.save.GameRun;
+import ru.morgan.oldgames.core.save.Profile;
+import ru.morgan.oldgames.core.save.SaveService;
+import ru.morgan.oldgames.core.screens.GameSelectScreen;
+import ru.morgan.oldgames.core.screens.MainMenuScreen;
+import ru.morgan.oldgames.core.screens.PlayScreen;
+import ru.morgan.oldgames.core.screens.RecordsScreen;
+import ru.morgan.oldgames.core.screens.SettingsScreen;
+import ru.morgan.oldgames.desktop.data.H2SaveRepository;
+import ru.morgan.oldgames.desktop.gl.GlRenderer;
+
+/** Точка входа десктопной сборки. */
+public final class DesktopLauncher {
+
+    private static final Logger LOG = Logger.getLogger(DesktopLauncher.class.getName());
+    private static final int WINDOW_WIDTH = 1600;
+    private static final int WINDOW_HEIGHT = 900;
+
+    private DesktopLauncher() {
+    }
+
+    public static void main(String[] args) {
+        Path dataDir = DesktopPlatform.defaultDataDir();
+        Path screenshotDir = null;
+        for (int i = 0; i < args.length; i++) {
+            if ("--data".equals(args[i]) && i + 1 < args.length) {
+                dataDir = Path.of(args[++i]);
+            } else if ("--screenshot".equals(args[i]) && i + 1 < args.length) {
+                screenshotDir = Path.of(args[++i]);
+            }
+        }
+        if (screenshotDir != null) {
+            runScreenshots(screenshotDir);
+        } else {
+            runGame(dataDir);
+        }
+    }
+
+    private static void runGame(Path dataDir) {
+        DesktopPlatform platform = new DesktopPlatform(dataDir);
+        DesktopWindow window = null;
+        GlRenderer renderer = null;
+        H2SaveRepository repository = null;
+        SaveService saves = null;
+        App app = null;
+        try {
+            window = new DesktopWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Old Games", true);
+            platform.attach(window);
+            renderer = new GlRenderer(window);
+            repository = H2SaveRepository.openFile(dataDir);
+            saves = new SaveService(repository, Threads.singleThread("oldgames-save"));
+            app = new App(platform, saves);
+            app.screens().push(new ru.morgan.oldgames.core.screens.BootScreen(app));
+            runLoop(app, window, renderer);
+        } catch (RuntimeException ex) {
+            LOG.log(Level.SEVERE, "Не удалось запустить игру", ex);
+        } finally {
+            if (app != null) {
+                app.close();
+            } else if (saves != null) {
+                saves.close();
+            } else if (repository != null) {
+                repository.close();
+            }
+            if (renderer != null) {
+                renderer.dispose();
+            }
+            if (window != null) {
+                window.close();
+            }
+        }
+    }
+
+    private static void runLoop(App app, DesktopWindow window, GlRenderer renderer) {
+        FixedStep fixedStep = new FixedStep();
+        long previousNanos = System.nanoTime();
+        while (app.running() && !window.shouldClose()) {
+            long frameStart = System.nanoTime();
+            window.pollEvents();
+            double frameTime = (frameStart - previousNanos) / 1_000_000_000d;
+            previousNanos = frameStart;
+            app.tick();
+            renderer.refreshViewport();
+            InputState input = window.pollInput();
+            UiRenderer ui = renderer.ui();
+            double alpha = fixedStep.advance(frameTime,
+                    step -> app.screens().update(step, input, ui));
+            app.screens().render(renderer, alpha);
+            app.runPosted();
+            window.swapBuffers();
+            limitFps(app.settings().fpsLimit(), frameStart);
+        }
+    }
+
+    private static void limitFps(int limit, long frameStartNanos) {
+        if (limit <= 0) {
+            return;
+        }
+        long targetNanos = 1_000_000_000L / limit;
+        long elapsed = System.nanoTime() - frameStartNanos;
+        long remaining = targetNanos - elapsed;
+        if (remaining <= 0L) {
+            return;
+        }
+        try {
+            Thread.sleep(remaining / 1_000_000L, (int) (remaining % 1_000_000L));
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * Снимает экраны в PNG без игрока: окно скрыто, БД in-memory. Режим служит и
+     * дымовым тестом рендера (шейдеры, атлас шрифта, сцена).
+     */
+    private static void runScreenshots(Path outputDir) {
+        ManualClock manualClock = new ManualClock();
+        DesktopPlatform platform = new DesktopPlatform(outputDir, manualClock);
+        try {
+            Files.createDirectories(outputDir);
+        } catch (IOException ex) {
+            throw new IllegalStateException("Не удалось создать каталог скриншотов", ex);
+        }
+        DesktopWindow window = null;
+        GlRenderer renderer = null;
+        H2SaveRepository repository = null;
+        SaveService saves = null;
+        App app = null;
+        try {
+            window = new DesktopWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Old Games", false);
+            platform.attach(window);
+            renderer = new GlRenderer(window);
+            repository = H2SaveRepository.openMemory("screenshots");
+            saves = new SaveService(repository, Runnable::run);
+            app = new App(platform, saves);
+
+            Profile profile = repository.loadOrCreateProfile();
+            seedData(repository, profile.id());
+            app.setProfile(profile);
+
+            app.screens().push(new MainMenuScreen(app));
+            pump(app, renderer, manualClock, 8);
+            capture(window, outputDir.resolve("01-main-menu.png"));
+
+            app.screens().push(new GameSelectScreen(app));
+            pump(app, renderer, manualClock, 8);
+            capture(window, outputDir.resolve("02-game-select.png"));
+
+            app.screens().push(new RecordsScreen(app));
+            pump(app, renderer, manualClock, 8);
+            capture(window, outputDir.resolve("03-records.png"));
+
+            app.screens().push(new SettingsScreen(app));
+            pump(app, renderer, manualClock, 4);
+            capture(window, outputDir.resolve("04-settings.png"));
+
+            GameRun active = repository.findInProgressRuns(profile.id()).get(0);
+            app.runs().resume(active.id()).join();
+            app.screens().push(new PlayScreen(app));
+            pumpPlay(app, renderer, manualClock, 360, false);
+            capture(window, outputDir.resolve("05-pong.png"));
+
+            pumpPlay(app, renderer, manualClock, 1, true);
+            pump(app, renderer, manualClock, 3);
+            capture(window, outputDir.resolve("06-pause.png"));
+
+            app.screens().replace(new PlayScreen(app));
+            pump(app, renderer, manualClock, 4800);
+            capture(window, outputDir.resolve("07-result.png"));
+        } catch (RuntimeException ex) {
+            LOG.log(Level.SEVERE, "Не удалось снять скриншоты", ex);
+            throw ex;
+        } finally {
+            if (app != null) {
+                app.close();
+            } else if (saves != null) {
+                saves.close();
+            } else if (repository != null) {
+                repository.close();
+            }
+            if (renderer != null) {
+                renderer.dispose();
+            }
+            if (window != null) {
+                window.close();
+            }
+        }
+    }
+
+    private static void seedData(H2SaveRepository repository, long profileId) {
+        GameRun completed = repository.startRun(profileId, "PONG", 42L);
+        for (int level = 1; level <= LevelRules.LEVEL_COUNT; level++) {
+            repository.completeLevel(completed.id(), level,
+                    LevelRules.target(level) + 75L, 48_000L, 1);
+        }
+        GameRun active = repository.startRun(profileId, "PONG", 777L);
+        for (int level = 1; level <= 3; level++) {
+            repository.completeLevel(active.id(), level,
+                    LevelRules.target(level) + 120L, 41_000L, 1);
+        }
+    }
+
+    private static void pump(App app, GlRenderer renderer, ManualClock clock, int frames) {
+        FixedStep fixedStep = new FixedStep();
+        UiRenderer ui = renderer.ui();
+        for (int frame = 0; frame < frames; frame++) {
+            renderer.refreshViewport();
+            clock.advance(1d / 60d);
+            app.tick();
+            fixedStep.advance(1d / 60d,
+                    step -> app.screens().update(step, InputState.IDLE, ui));
+            app.screens().render(renderer, 0.5d);
+            app.runPosted();
+        }
+    }
+
+    private static void pumpPlay(App app, GlRenderer renderer, ManualClock clock, int frames, boolean pause) {
+        FixedStep fixedStep = new FixedStep();
+        UiRenderer ui = renderer.ui();
+        for (int frame = 0; frame < frames; frame++) {
+            renderer.refreshViewport();
+            clock.advance(1d / 60d);
+            app.tick();
+            float pointerY = 0.5f + 0.35f * (float) Math.sin(frame / 22d);
+            InputState input = new InputState(0f, 0f, 0.5f, pointerY,
+                    false, false, pause, Set.of(), Set.of());
+            fixedStep.advance(1d / 60d, step -> app.screens().update(step, input, ui));
+            app.screens().render(renderer, 0.5d);
+            app.runPosted();
+        }
+    }
+
+    private static void capture(DesktopWindow window, Path path) {
+        int width = window.framebufferWidth();
+        int height = window.framebufferHeight();
+        ByteBuffer buffer = BufferUtils.createByteBuffer(width * height * 4);
+        GL11.glReadBuffer(GL11.GL_BACK);
+        GL11.glReadPixels(0, 0, width, height, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buffer);
+        ByteBuffer flipped = BufferUtils.createByteBuffer(width * height * 4);
+        byte[] row = new byte[width * 4];
+        for (int y = 0; y < height; y++) {
+            buffer.position((height - 1 - y) * width * 4);
+            buffer.get(row);
+            flipped.put(row);
+        }
+        flipped.flip();
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            ByteBuffer name = stack.UTF8(path.toString());
+            boolean written = STBImageWrite.stbi_write_png(name, width, height, 4, flipped,
+                    width * 4);
+            if (!written) {
+                throw new IllegalStateException("Не удалось записать PNG: " + path);
+            }
+        }
+        LOG.info(() -> "Скриншот: " + path);
+    }
+}

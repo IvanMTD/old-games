@@ -1,0 +1,125 @@
+package ru.morgan.oldgames.core.screen;
+
+import ru.morgan.oldgames.core.App;
+import ru.morgan.oldgames.core.input.InputState;
+import ru.morgan.oldgames.core.render.Hall;
+import ru.morgan.oldgames.core.render.Renderer;
+import ru.morgan.oldgames.core.render.TextAlign;
+import ru.morgan.oldgames.core.render.UiRenderer;
+import ru.morgan.oldgames.core.ui.Rect;
+import ru.morgan.oldgames.core.ui.UiButton;
+import ru.morgan.oldgames.core.ui.UiLabel;
+import ru.morgan.oldgames.core.ui.UiLayer;
+import ru.morgan.oldgames.core.ui.UiPanel;
+import ru.morgan.oldgames.core.ui.UiProgressBar;
+
+/**
+ * Базовый экран с retained-деревом UI, фоном средневекового зала и раскладкой в dp.
+ * При изменении размера окна раскладка пересобирается.
+ */
+public abstract class UiScreen implements Screen {
+
+    protected final App app;
+    protected final UiLayer ui = new UiLayer();
+
+    private float lastWidth = -1f;
+    private float lastHeight = -1f;
+
+    protected UiScreen(App app) {
+        this.app = app;
+    }
+
+    @Override
+    public final void update(double dt, InputState input, UiRenderer uiRenderer) {
+        ensureLayout(uiRenderer);
+        if (input.cancel() && handleBack()) {
+            return;
+        }
+        ui.update(input, uiRenderer);
+        tick(dt);
+    }
+
+    /** Esc/back: по умолчанию — на шаг назад по стеку, если есть куда возвращаться. */
+    protected boolean handleBack() {
+        if (app.screens().top() == this && app.screens().size() > 1) {
+            app.screens().pop();
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public final void render(Renderer renderer, double alpha) {
+        ensureLayout(renderer.ui());
+        renderer.beginFrame();
+        drawBackdrop(renderer, alpha);
+        ui.render(renderer.ui(), app.theme());
+        renderer.endFrame();
+    }
+
+    /** Фон по умолчанию: зал с медленной камерой и лёгкое затемнение. */
+    protected void drawBackdrop(Renderer renderer, double alpha) {
+        double time = app.timeSeconds();
+        Hall hall = app.hall();
+        hall.setupMenuCamera(time);
+        hall.draw(renderer, time);
+        renderer.ui().rect(0f, 0f, renderer.ui().width(), renderer.ui().height(), 0x55120E0C);
+    }
+
+    /** Раскладка в dp; вызывается при первом кадре и смене размера. */
+    protected abstract void layout(float width, float height);
+
+    /** Покадровое обновление, не связанное с UI. */
+    protected void tick(double dt) {
+        // По умолчанию экрану нечего обновлять.
+    }
+
+    protected final void invalidate() {
+        lastWidth = -1f;
+        lastHeight = -1f;
+    }
+
+    protected final void ensureLayout(UiRenderer renderer) {
+        float width = renderer.width();
+        float height = renderer.height();
+        if (width != lastWidth || height != lastHeight) {
+            lastWidth = width;
+            lastHeight = height;
+            ui.clear();
+            layout(width, height);
+        }
+    }
+
+    protected final String str(String key) {
+        return app.strings().get(key);
+    }
+
+    protected final String format(String key, Object... args) {
+        return app.strings().format(key, args);
+    }
+
+    protected final UiLabel label(Rect bounds, String text, float size, int color,
+                                  TextAlign align) {
+        UiLabel node = new UiLabel(bounds, text, size, color, align);
+        ui.add(node);
+        return node;
+    }
+
+    protected final UiButton button(Rect bounds, String text, UiButton.Style style, Runnable action) {
+        UiButton node = new UiButton(bounds, text, style, action);
+        ui.add(node);
+        return node;
+    }
+
+    protected final UiPanel panel(Rect bounds, int fill, int border, float borderWidth) {
+        UiPanel node = new UiPanel(bounds, fill, border, borderWidth);
+        ui.add(node);
+        return node;
+    }
+
+    protected final UiProgressBar progress(Rect bounds, long value, long target) {
+        UiProgressBar node = new UiProgressBar(bounds, value, target);
+        ui.add(node);
+        return node;
+    }
+}
