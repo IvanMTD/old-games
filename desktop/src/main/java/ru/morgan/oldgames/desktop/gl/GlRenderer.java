@@ -860,7 +860,10 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 && animatedCount == 0) {
             return;
         }
-        renderShadowMap();
+        // Тени строит только «солнце»: без него проход глубины не нужен.
+        if (lighting.sunEnabled()) {
+            renderShadowMap();
+        }
         renderOpaque();
         renderSprites();
     }
@@ -961,9 +964,15 @@ public final class GlRenderer implements Renderer, UiRenderer {
         GL20.glUniform3f(uniforms3d.get("uSunDir"),
                 lighting.sunDirection().x, lighting.sunDirection().y,
                 lighting.sunDirection().z);
-        GL20.glUniform3f(uniforms3d.get("uSunColor"),
-                lighting.sunColor().x * 1.15f, lighting.sunColor().y * 1.15f,
-                lighting.sunColor().z * 1.15f);
+        if (lighting.sunEnabled()) {
+            GL20.glUniform3f(uniforms3d.get("uSunColor"),
+                    lighting.sunColor().x * 1.15f, lighting.sunColor().y * 1.15f,
+                    lighting.sunColor().z * 1.15f);
+        } else {
+            // Зал со свечами гасит «солнце»: заполняющий свет не должен
+            // перебивать точечные огни.
+            GL20.glUniform3f(uniforms3d.get("uSunColor"), 0f, 0f, 0f);
+        }
         GL20.glUniform3f(uniforms3d.get("uAmbient"),
                 lighting.ambient().x, lighting.ambient().y, lighting.ambient().z);
         GL20.glUniform3f(uniforms3d.get("uCameraPos"),
@@ -979,7 +988,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
         GL20.glUniform1i(uniforms3d.get("uRoughMap"), 3);
         GL20.glUniform1i(uniforms3d.get("uHeightMap"), 4);
         GL20.glUniform1i(uniforms3d.get("uEnvMap"), 5);
-        GL20.glUniform1f(uniforms3d.get("uHasEnv"), textures.envMap() != 0 ? 1f : 0f);
+        GL20.glUniform1f(uniforms3d.get("uHasEnv"),
+                textures.envMap() != 0 && lighting.environmentEnabled() ? 1f : 0f);
         GL20.glUniform1f(uniforms3d.get("uEnvMip"),
                 Math.max(1f, textures.envMipCount() - 1f));
 
@@ -1148,8 +1158,11 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 continue;
             }
             spriteBuffer.flip();
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D,
-                    sprite == Sprite.FLAME ? textures.flame() : textures.glow());
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, switch (sprite) {
+                case FLAME -> textures.flame();
+                case GLOW -> textures.glow();
+                case EMBLEM -> textures.emblem();
+            });
             GL30.glBindVertexArray(spriteVao);
             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, spriteVbo);
             GL15.glBufferSubData(GL15.GL_ARRAY_BUFFER, 0L, spriteBuffer);

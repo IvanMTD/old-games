@@ -6,6 +6,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,5 +32,18 @@ class HallTest {
         }
         assertEquals(Hall.POINT_LIGHT_COUNT, positions.size(),
                 "у свечей не должны совпадать позиции источников");
+    }
+
+    @Test
+    void onlyCandlesAndFireballLightTheHall() {
+        Hall hall = new Hall();
+
+        assertFalse(hall.lighting().sunEnabled(),
+                "«солнце» не должно заполнять зал светом");
+        assertFalse(hall.lighting().environmentEnabled(),
+                "отражения окружения — тоже не источник света зала");
+        assertTrue(hall.lighting().ambient().x < 0.05f,
+                "ambient должен только намечать силуэты: "
+                        + hall.lighting().ambient().x);
     }
 }
