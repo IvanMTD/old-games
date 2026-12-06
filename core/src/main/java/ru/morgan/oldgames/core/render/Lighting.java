@@ -3,14 +3,19 @@ package ru.morgan.oldgames.core.render;
 import org.joml.Vector3f;
 
 /**
- * Освещение сцены: одно «солнце» (общий заполняющий свет), до четырёх точечных
- * источников (факелы) и туман. Тени от «солнца» строит платформа: ядро задаёт
- * только направление и палитру.
+ * Освещение сцены: одно «солнце» (общий заполняющий свет), до шестнадцати
+ * точечных источников (три свечи на каждом из четырёх канделябров, огненный мяч
+ * и запас) и туман. Тени от «солнца» строит платформа: ядро задаёт только
+ * направление и палитру.
  */
 public final class Lighting {
 
-    /** Четыре факела зала плюс огненный мяч (и запас на будущие источники). */
-    public static final int MAX_POINT_LIGHTS = 6;
+    /**
+     * Двенадцать свечей зала, огненный мяч и запас на будущие источники.
+     * Размер совпадает с массивами {@code uPointPos/uPointColor/uPointRadius}
+     * во фрагментном шейдере {@code GlRenderer}.
+     */
+    public static final int MAX_POINT_LIGHTS = 16;
 
     private final Vector3f sunDirection = new Vector3f(-0.42f, -0.62f, -0.66f).normalize();
     private final Vector3f sunColor = new Vector3f(0.40f, 0.34f, 0.26f);

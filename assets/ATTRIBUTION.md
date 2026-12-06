@@ -10,7 +10,11 @@
 | Доски | `textures/wood/*.jpg` | [Wood Planks](https://polyhaven.com/a/wood_planks) | CC0-1.0 | уменьшено до 512², JPG q90 |
 | Металл | `textures/metal/*.jpg` | [Metal Plate](https://polyhaven.com/a/metal_plate) | CC0-1.0 | уменьшено до 512², JPG q90 |
 | Окружение (HDRI) | `env/castle_zavelstein_cellar_1k.hdr` | [Castle Zavelstein Cellar](https://polyhaven.com/a/castle_zavelstein_cellar) | CC0-1.0 | без изменений, 1K |
-| Напольный факел | `models/wooden_candlestick.mesh`, `models/wooden_candlestick_diffuse.jpg` | [Wooden Candlestick](https://polyhaven.com/a/wooden_candlestick) | CC0-1.0 | glTF → `.mesh`, децимация кластеризацией, текстура 512² |
+| Напольный канделябр | `models/brass_candelabra.mesh`, `models/brass_candelabra_diffuse.jpg` | [Brass Candleholders](https://polyhaven.com/a/brass_candleholders) | CC0-1.0 | из набора выделен узел `brass_candleholder_02` и материал `brass_candleholders_02` (латунь без встроенных свечей), glTF → `.mesh`, текстура 512² |
+
+> Внешняя модель — только латунная стойка с тремя рожками. Воск, фитили, пламя и
+> точечные источники света рисуются кодом, поэтому свечи можно ставить точно в
+> чаши, а каждую зажигать отдельно.
 
 ## Процедурное
 
@@ -23,8 +27,9 @@
 ## Как получены модели
 
 ```powershell
-node tools/gltf-to-mesh.mjs wooden_candlestick.gltf assets/models/wooden_candlestick.mesh 200 wooden_candlestick_diffuse.jpg
+node tools/gltf-to-mesh.mjs brass_candleholders_1k.gltf assets/models/brass_candelabra.mesh 0 brass_candelabra_diffuse.jpg brass_candleholder_02 brass_candleholders_02
 ```
 
-Скрипт скачивается вместе с исходным glTF из Poly Haven; исходные лицензии —
-на страницах моделей/текстур выше.
+Последние два аргумента — имя узла и имя материала: в наборе Poly Haven лежат
+три разных канделябра одной сцены. Исходный glTF и текстуры скачиваются со
+страницы модели; исходная лицензия — там же.

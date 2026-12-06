@@ -9,14 +9,19 @@
 //   uint32 textureNameLength, UTF-8 имя текстуры рядом с .mesh
 //
 // Модель центрируется по X/Z, ставится на Y=0 и нормируется по высоте в 1.0.
-// Использование: node tools/gltf-to-mesh.mjs model.gltf out.mesh [grid] [texture.jpg]
+// Наборы Poly Haven иногда содержат несколько предметов в одной сцене; их можно
+// разделить, передав имя узла и/или имя материала.
+// Использование: node tools/gltf-to-mesh.mjs model.gltf out.mesh
+//                [grid] [texture.jpg] [nodeName] [materialName]
 
 import fs from 'node:fs';
 import path from 'node:path';
 
-const [, , gltfPath, outPath, gridArg, textureNameArg] = process.argv;
+const [, , gltfPath, outPath, gridArg, textureNameArg,
+  nodeNameArg, materialNameArg] = process.argv;
 if (!gltfPath || !outPath) {
-  console.error('usage: node tools/gltf-to-mesh.mjs model.gltf out.mesh [grid] [texture.jpg]');
+  console.error('usage: node tools/gltf-to-mesh.mjs model.gltf out.mesh'
+    + ' [grid] [texture.jpg] [nodeName] [materialName]');
   process.exit(2);
 }
 const baseDir = path.dirname(gltfPath);
@@ -122,8 +127,14 @@ const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 function addNode(index, parentMatrix) {
   const node = gltf.nodes[index];
   const world = multiply(parentMatrix, localMatrix(node));
-  if (node.mesh !== undefined) {
+  // Узлы Poly Haven плоские: предметы лежат отдельными узлами сцены.
+  const selectedNode = nodeNameArg === undefined || node.name === nodeNameArg;
+  if (selectedNode && node.mesh !== undefined) {
     for (const primitive of gltf.meshes[node.mesh].primitives) {
+      const material = gltf.materials?.[primitive.material];
+      if (materialNameArg !== undefined && material?.name !== materialNameArg) {
+        continue;
+      }
       const attributes = primitive.attributes;
       const pos = accessor(attributes.POSITION);
       const normal = attributes.NORMAL !== undefined ? accessor(attributes.NORMAL) : null;
@@ -168,6 +179,10 @@ const roots = gltf.scenes?.[gltf.scene ?? 0]?.nodes
     (node) => (node.children ?? []).includes(index)));
 for (const root of roots) {
   addNode(root, identity);
+}
+if (positions.length === 0) {
+  console.error('фильтр не выбрал ни одного треугольника: проверьте nodeName/materialName');
+  process.exit(1);
 }
 
 // Нормализация: центр по X/Z, пол на Y=0, высота ровно 1.

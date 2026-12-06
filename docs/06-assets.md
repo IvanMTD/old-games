@@ -71,11 +71,13 @@
 | Доски (PBR) | `assets/textures/wood/*.jpg` | [Wood Planks](https://polyhaven.com/a/wood_planks) |
 | Металл (PBR) | `assets/textures/metal/*.jpg` | [Metal Plate](https://polyhaven.com/a/metal_plate) |
 | Окружение / ambient | `assets/env/castle_zavelstein_cellar_1k.hdr` | [Castle Zavelstein Cellar](https://polyhaven.com/a/castle_zavelstein_cellar) |
-| Напольный факел | `assets/models/wooden_candlestick.mesh` | [Wooden Candlestick](https://polyhaven.com/a/wooden_candlestick) |
+| Напольный канделябр | `assets/models/brass_candelabra.mesh` + `brass_candelabra_diffuse.jpg` | [Brass Candleholders](https://polyhaven.com/a/brass_candleholders) |
 
 Гномы-щитоносцы в Понге внешних ассетов не требуют: золотые доспехи, щит и
 фигура по референсам собираются из примитивов ядра
-(`core/game/pong/PongGnome.java`).
+(`core/game/pong/PongGnome.java`). У канделябра из набора Poly Haven взята
+только латунная стойка: восковые свечи, пламя и по одному точечному источнику
+на свечу рисуются кодом, чтобы чаши и свет совпадали.
 
 Атрибуция и лицензии — в [`assets/ATTRIBUTION.md`](../assets/ATTRIBUTION.md),
 перечень для кода — в [`assets/manifest.json`](../assets/manifest.json).
@@ -86,7 +88,7 @@ glTF-модели конвертируются в компактный `.mesh` �
 
 ## 3. Рекомендуемый стартовый набор
 
-- **Зал/меню:** Castle Kit (стены, арки, факелы) + Poly Haven (камень, дерево).
+- **Зал/меню:** Castle Kit (стены, арки, светильники) + Poly Haven (камень, дерево).
 - **Столы и доски игр:** простые модели-примитивы с текстурами дерева/камня; не
   тащить тяжёлые модели под каждую игру.
 - **Персонажи/враги:** low-poly из Quaternius/KayKit (скелеты, гоблины, рыцари).

@@ -79,18 +79,20 @@ Gradle-проект так и не был подключён. В репозит�
 Ещё: [рекорды](docs/screenshots/m1/03-records.png), [настройки](docs/screenshots/m1/04-settings.png),
 [пауза](docs/screenshots/m1/06-pause.png), [результат уровня](docs/screenshots/m1/07-result.png). Как сняты — [docs/screenshots/m1/README.md](docs/screenshots/m1/README.md).
 
-## PBR, факелы, гномы в золотых доспехах и огненный мяч
+## PBR, канделябры, гномы в золотых доспехах и огненный мяч
 
 | Меню | Понг |
 |---|---|
-| ![Меню с PBR](docs/screenshots/pbr/after/01-main-menu.png) | ![Понг с гномами в золотых доспехах](docs/screenshots/gnome-reference/after/05-pong.png) |
+| ![Меню с канделябрами](docs/screenshots/candelabra/after/01-main-menu.png) | ![Понг с гномами в золотых доспехах](docs/screenshots/gnome-reference/after/05-pong.png) |
 
 Текстуры берутся из CC0-наборов Poly Haven (albedo/normal/roughness/height,
-offset-parallax), окружение — CC0 HDRI, напольный факел — CC0-модель. Крупные
-гномы-щитоносцы в Понге процедурные: по референсам собраны золотые доспехи и
-щит, фигура и анимация щита — из примитивов, гном стоит за краем стола и
-выставляет щит на поле. До/после и ограничения —
-[docs/screenshots/gnome-reference](docs/screenshots/gnome-reference/README.md),
+offset-parallax), окружение — CC0 HDRI. Напольный канделябр — CC0-модель
+латунной стойки с тремя рожками; воск, пламя и отдельный источник света на
+каждую свечу рисуются кодом. Крупные гномы-щитоносцы в Понге процедурные: по
+референсам собраны золотые доспехи и щит, фигура и анимация щита — из
+примитивов, гном стоит за краем стола и выставляет щит на поле. До/после и
+ограничения — [docs/screenshots/candelabra](docs/screenshots/candelabra/README.md)
+и [docs/screenshots/gnome-reference](docs/screenshots/gnome-reference/README.md),
 лицензии — [assets/ATTRIBUTION.md](assets/ATTRIBUTION.md).
 
 ## Что уже есть
@@ -99,7 +101,7 @@ offset-parallax), окружение — CC0 HDRI, напольный факел
 |---|---|
 | Ядро (`core`) | чистый Java 17 + JOML: фикс-шаг 1/60, стек экранов, retained-UI, Game SPI, `LevelRules`, `SeedMixer`, `RunService` |
 | Хранилище (`desktop/data`) | H2 2.3 файловый режим, миграции из `db/migration`, транзакция чекпойнта, upsert рекордов, настройки |
-| Десктоп-бэкенд | LWJGL 3.3 + GLFW + OpenGL 3.3 core, PBR-материалы (normal/roughness/height, параллакс), HDRI-окружение, карта теней, CC0-модель факела, процедурные гномы-щитоносцы, атлас шрифта с кириллицей, ввод клавиатуры/мыши |
+| Десктоп-бэкенд | LWJGL 3.3 + GLFW + OpenGL 3.3 core, PBR-материалы (normal/roughness/height, параллакс), HDRI-окружение, карта теней, CC0-модель канделябра и отдельный свет на каждую свечу, процедурные гномы-щитоносцы, атлас шрифта с кириллицей, ввод клавиатуры/мыши |
 | Понг | 10 уровней (скорость мяча, высота ракетки, ИИ), CCD-отскок, счёт, порог, экран результата, продолжение, рекорды |
 | Экраны | Boot, меню, выбор игры, карточка игры, продолжение, рекорды, настройки, игра + HUD, пауза, результат, итоги, лицензии |
 | Звук | OpenAL (LWJGL 3): процедурные эффекты и музыка, шины общей громкости/музыки/эффектов; внешние звуковые паки — M2 |

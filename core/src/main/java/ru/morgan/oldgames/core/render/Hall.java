@@ -3,22 +3,42 @@ package ru.morgan.oldgames.core.render;
 import org.joml.Vector3f;
 
 /**
- * Средневековый зал — общий фон меню и арен игр. Процедурная геометрия вместо
- * glTF-ассетов: в M1 нет паков моделей, зато есть честная 3D-сцена, свет и туман.
+ * Средневековый зал — общий фон меню и арен игр. Стены, стол и трон собраны из
+ * примитивов, напольные канделябры — CC0-модель Poly Haven; свечи, пламя и свет
+ * рисуются кодом, чтобы у каждой свечи были своё пламя и свой источник.
  *
- * <p>Стиль — тёплый каменный зал: факелы с живым пламенем, деревянный стол,
- * знамёна и ночные окна. Текстуры и тени рисует платформа по подсказке
+ * <p>Стиль — тёплый каменный зал: напольные канделябры со свечами, деревянный
+ * стол, знамёна и ночные окна. Текстуры и тени рисует платформа по подсказке
  * {@link Material}; ядро задаёт только форму и палитру.</p>
  */
 public final class Hall {
 
-    private static final Vector3f TORCH_COLOR = new Vector3f(1.0f, 0.48f, 0.14f);
-    private static final float TORCH_Y = 3.2f;
-    private static final float[][] TORCH_POSITIONS = {
-            {-12.5f, TORCH_Y, -8.5f},
-            {12.5f, TORCH_Y, -8.5f},
-            {-12.5f, TORCH_Y, 8.5f},
-            {12.5f, TORCH_Y, 8.5f}
+    private static final String CANDELABRA_MODEL = "brass_candelabra";
+    private static final Vector3f CANDLE_COLOR = new Vector3f(1.0f, 0.48f, 0.14f);
+    /** Три свечи на канделябре: две на рожках и одна на вершине стойки. */
+    private static final int CANDLES_PER_STAND = 3;
+    /**
+     * Высота латунной стойки в метрах. Свечи в модели — отдельная геометрия,
+     * поэтому её размеры ниже заданы в долях этой высоты.
+     */
+    private static final float CANDELABRA_HEIGHT = 2.90f;
+    private static final float FLOOR_Y = -1.70f;
+    /** Положения свечей в долях высоты модели (замерены по glTF-узлу 02). */
+    private static final float[] CANDLE_X = {-0.410f, -0.001f, 0.407f};
+    private static final float[] CANDLE_BASE = {0.921f, 0.989f, 0.919f};
+    private static final float CANDLE_HEIGHT = 0.475f;
+    private static final float CANDLE_RADIUS = 0.036f;
+    /** Свет одной свечи слабее прежнего факела: свечей на канделябре три. */
+    private static final float CANDLE_LIGHT_SCALE = 0.34f;
+    private static final float CANDLE_LIGHT_RADIUS = 18f;
+    private static final float[] WAX = {0.93f, 0.89f, 0.76f};
+    /** Цвет запасной стойки из примитивов (когда модели нет в поставке). */
+    private static final float[] BRASS = {0.76f, 0.55f, 0.23f};
+    private static final float[][] CANDELABRA_POSITIONS = {
+            {-12.5f, 0f, -8.5f},
+            {12.5f, 0f, -8.5f},
+            {-12.5f, 0f, 8.5f},
+            {12.5f, 0f, 8.5f}
     };
     private static final float[][] COLUMN_POSITIONS = {
             {-14f, -10.5f},
@@ -27,19 +47,41 @@ public final class Hall {
             {14f, 10.5f}
     };
 
+    /** Сколько точечных источников занимает зал: по одному на каждую свечу. */
+    public static final int POINT_LIGHT_COUNT =
+            CANDELABRA_POSITIONS.length * CANDLES_PER_STAND;
+
     private final Camera camera = new Camera();
     private final Lighting lighting = new Lighting();
-    private final Lighting.PointLight[] torches = new Lighting.PointLight[4];
+    private final Lighting.PointLight[] candles =
+            new Lighting.PointLight[POINT_LIGHT_COUNT];
 
     public Hall() {
-        for (int i = 0; i < TORCH_POSITIONS.length; i++) {
-            torches[i] = new Lighting.PointLight(
-                    new Vector3f(TORCH_POSITIONS[i][0], TORCH_POSITIONS[i][1],
-                            TORCH_POSITIONS[i][2]),
-                    new Vector3f(TORCH_COLOR), 18f);
-            lighting.setPointLight(i, torches[i]);
+        for (int index = 0; index < candles.length; index++) {
+            int stand = index / CANDLES_PER_STAND;
+            int slot = index % CANDLES_PER_STAND;
+            candles[index] = new Lighting.PointLight(
+                    new Vector3f(
+                            CANDELABRA_POSITIONS[stand][0] + candleX(slot),
+                            candleTopY(slot) + 0.16f,
+                            CANDELABRA_POSITIONS[stand][2]),
+                    new Vector3f(CANDLE_COLOR), CANDLE_LIGHT_RADIUS);
+            lighting.setPointLight(index, candles[index]);
         }
         lighting.fogDensity(0.007f);
+    }
+
+    /** Смещение свечи по X от оси канделябра: левая, центральная, правая. */
+    private static float candleX(int slot) {
+        return CANDLE_X[slot] * CANDELABRA_HEIGHT;
+    }
+
+    private static float candleBaseY(int slot) {
+        return FLOOR_Y + CANDLE_BASE[slot] * CANDELABRA_HEIGHT;
+    }
+
+    private static float candleTopY(int slot) {
+        return candleBaseY(slot) + CANDLE_HEIGHT * CANDELABRA_HEIGHT;
     }
 
     public Camera camera() {
@@ -64,16 +106,16 @@ public final class Hall {
     }
 
     /**
-     * Рисует зал. {@code timeSeconds} управляет мерцанием факелов и искрами.
+     * Рисует зал. {@code timeSeconds} управляет мерцанием свечей и искрами.
      */
     public void draw(Renderer renderer, double timeSeconds) {
         renderer.setCamera(camera);
-        updateTorchFlicker(timeSeconds);
+        updateCandleLights(timeSeconds);
         renderer.setLighting(lighting);
 
         drawArchitecture(renderer);
         drawColumns(renderer);
-        drawTorches(renderer);
+        drawCandelabra(renderer);
         drawTable(renderer);
         drawThrone(renderer);
         drawAtmosphere(renderer, timeSeconds);
@@ -186,26 +228,57 @@ public final class Hall {
         }
     }
 
-    private void drawTorches(Renderer renderer) {
-        boolean model = renderer.hasModel("wooden_candlestick");
-        for (int i = 0; i < torches.length; i++) {
-            float x = TORCH_POSITIONS[i][0];
-            float z = TORCH_POSITIONS[i][2];
+    /**
+     * Напольный канделябр: CC0-модель латунной стойки с тремя рожками и
+     * отдельные восковые свечи. Свечи, пламя и свет рисуются по замеренным
+     * позициям чаш, поэтому у каждой свечи своё пламя и свой источник.
+     */
+    private void drawCandelabra(Renderer renderer) {
+        boolean model = renderer.hasModel(CANDELABRA_MODEL);
+        for (float[] position : CANDELABRA_POSITIONS) {
+            float x = position[0];
+            float z = position[2];
             if (model) {
-                // CC0-модель канделябра (Poly Haven) вместо собранного из
-                // цилиндров шеста: пол на -1.7, верх — на уровне чаши факела.
-                renderer.drawModel("wooden_candlestick", x, -1.70f, z, 0f, 4.90f);
-                continue;
+                renderer.drawModel(CANDELABRA_MODEL, x, FLOOR_Y, z, 0f,
+                        CANDELABRA_HEIGHT);
+            } else {
+                drawCandelabraFallback(renderer, x, z);
             }
-            renderer.drawBox(x, -1.60f, z, 0.46f, 0.12f, 0.46f,
-                    0.30f, 0.26f, 0.22f, 0f, Material.METAL, true);
-            renderer.drawCylinder(x, 0.78f, z, 0.12f, 4.90f,
-                    0.30f, 0.21f, 0.12f, 0f, Material.WOOD_DARK, true);
-            renderer.drawCylinder(x, TORCH_Y, z, 0.34f, 0.22f,
-                    0.34f, 0.29f, 0.23f, 0f, Material.METAL, true);
-            renderer.drawCylinder(x, TORCH_Y + 0.16f, z, 0.18f, 0.16f,
-                    0.88f, 0.72f, 0.42f, 0.05f, Material.GOLD, true);
+            for (int slot = 0; slot < CANDLES_PER_STAND; slot++) {
+                drawCandle(renderer, x + candleX(slot), z, slot);
+            }
         }
+    }
+
+    /**
+     * Запасная стойка из примитивов: платформы без поддержки моделей не
+     * оставляют свечи висеть в воздухе.
+     */
+    private void drawCandelabraFallback(Renderer renderer, float x, float z) {
+        float barY = candleBaseY(0) - 0.12f;
+        renderer.drawCylinder(x, FLOOR_Y + 0.06f, z, 0.60f, 0.12f,
+                BRASS[0], BRASS[1], BRASS[2], 0f, Material.GOLD, true);
+        renderer.drawCylinder(x, (FLOOR_Y + barY) * 0.5f, z, 0.10f,
+                barY - FLOOR_Y, BRASS[0], BRASS[1], BRASS[2], 0f,
+                Material.GOLD, true);
+        renderer.drawBox(x, barY, z, -CANDLE_X[0] * CANDELABRA_HEIGHT + 0.10f,
+                0.06f, 0.06f, BRASS[0], BRASS[1], BRASS[2], 0f,
+                Material.GOLD, true);
+        for (int slot = 0; slot < CANDLES_PER_STAND; slot++) {
+            renderer.drawCylinder(x + candleX(slot), candleBaseY(slot) - 0.04f, z,
+                    0.14f, 0.08f, BRASS[0], BRASS[1], BRASS[2], 0.02f,
+                    Material.GOLD, true);
+        }
+    }
+
+    private void drawCandle(Renderer renderer, float x, float z, int slot) {
+        float height = CANDLE_HEIGHT * CANDELABRA_HEIGHT;
+        float base = candleBaseY(slot);
+        renderer.drawCylinder(x, base + height * 0.5f, z,
+                CANDLE_RADIUS * CANDELABRA_HEIGHT, height,
+                WAX[0], WAX[1], WAX[2], 0.04f, Material.NONE, true);
+        renderer.drawCylinder(x, base + height + 0.04f, z, 0.02f, 0.08f,
+                0.08f, 0.06f, 0.05f, 0f, Material.NONE, false);
     }
 
     private void drawTable(Renderer renderer) {
@@ -269,40 +342,41 @@ public final class Hall {
 
     private void drawAtmosphere(Renderer renderer, double timeSeconds) {
         float t = (float) timeSeconds;
-        for (int i = 0; i < torches.length; i++) {
-            float x = TORCH_POSITIONS[i][0];
-            float z = TORCH_POSITIONS[i][2];
-            float phase = i * 1.7f;
+        for (int i = 0; i < candles.length; i++) {
+            int stand = i / CANDLES_PER_STAND;
+            int slot = i % CANDLES_PER_STAND;
+            float x = CANDELABRA_POSITIONS[stand][0] + candleX(slot);
+            float z = CANDELABRA_POSITIONS[stand][2];
+            float flameBase = candleTopY(slot) - 0.02f;
+            float phase = i * 0.91f + stand * 0.37f;
             float flicker = 0.82f + 0.10f * (float) Math.sin(t * 7.1d + phase)
                     + 0.08f * (float) Math.sin(t * 12.7d + phase * 2.3d);
 
             // Световой ореол вокруг пламени не рисуем: широкий аддитивный диск
-            // давал лишнее свечение над чашей. Пламя и искр достаточно.
-
-            // Пламя: широкий внешний язык, тёплая середина и белое ядро.
-            // Высота подобрана под чашу канделябра: без длинного столба огня,
-            // который раньше уходил свечением вверх по стене.
-            float height = 1.15f + 0.10f * (float) Math.sin(t * 9.3d + phase);
-            float width = 0.62f + 0.05f * (float) Math.sin(t * 11.1d + phase);
-            renderer.drawSprite(x, TORCH_Y + 0.10f + height * 0.5f, z,
+            // давал лишнее свечение. Пламени и искр достаточно.
+            // Пламя свечи ниже и уже прежнего факельного: это не чаша на шесте,
+            // а фитиль на восковой свече.
+            float height = 0.44f + 0.04f * (float) Math.sin(t * 9.3d + phase);
+            float width = 0.22f + 0.02f * (float) Math.sin(t * 11.1d + phase);
+            renderer.drawSprite(x, flameBase + height * 0.5f, z,
                     width, height, Sprite.FLAME, 1.0f, 0.40f, 0.10f, 1.0f);
-            renderer.drawSprite(x, TORCH_Y + 0.08f + height * 0.40f, z,
-                    width * 0.66f, height * 0.72f, Sprite.FLAME,
+            renderer.drawSprite(x, flameBase + height * 0.42f, z,
+                    width * 0.68f, height * 0.72f, Sprite.FLAME,
                     1.0f, 0.72f, 0.25f, 0.95f);
-            renderer.drawSprite(x, TORCH_Y + 0.06f + height * 0.26f, z,
-                    width * 0.34f, height * 0.42f, Sprite.FLAME,
+            renderer.drawSprite(x, flameBase + height * 0.28f, z,
+                    width * 0.36f, height * 0.44f, Sprite.FLAME,
                     1.0f, 0.95f, 0.65f, 0.90f);
 
-            // Искры, поднимающиеся над чашей.
-            for (int spark = 0; spark < 5; spark++) {
-                float life = (t * 0.45f + spark / 5f + i * 0.31f) % 1f;
+            // Искры, поднимающиеся над фитилём.
+            for (int spark = 0; spark < 2; spark++) {
+                float life = (t * 0.55f + spark / 2f + i * 0.31f) % 1f;
                 float drift = (float) Math.sin(t * 1.9d + spark * 2.3d + phase);
                 renderer.drawSprite(
-                        x + drift * 0.24f * life,
-                        TORCH_Y + 0.20f + life * 0.95f,
-                        z + (float) Math.cos(t * 1.4d + spark + phase) * 0.20f * life,
-                        0.08f, 0.08f, Sprite.GLOW,
-                        1.0f, 0.52f, 0.15f, 0.70f * (1f - life));
+                        x + drift * 0.10f * life,
+                        flameBase + 0.08f + life * 0.55f,
+                        z + (float) Math.cos(t * 1.4d + spark + phase) * 0.09f * life,
+                        0.05f, 0.05f, Sprite.GLOW,
+                        1.0f, 0.52f, 0.15f, 0.55f * (1f - life) * flicker);
             }
         }
 
@@ -319,11 +393,18 @@ public final class Hall {
         }
     }
 
-    private void updateTorchFlicker(double timeSeconds) {
-        float flicker = 0.80f + 0.12f * (float) Math.sin(timeSeconds * 6.7d)
-                + 0.08f * (float) Math.sin(timeSeconds * 11.3d + 1.7d);
-        for (Lighting.PointLight torch : torches) {
-            torch.color().set(TORCH_COLOR).mul(flicker);
+    /**
+     * У каждой свечи свой источник: отдельные позиция и мерцание, чтобы пламя
+     * читалось как несколько огоньков, а не как один общий свет канделябра.
+     */
+    private void updateCandleLights(double timeSeconds) {
+        float t = (float) timeSeconds;
+        for (int i = 0; i < candles.length; i++) {
+            float phase = i * 0.91f;
+            float flicker = 0.78f + 0.13f * (float) Math.sin(t * 6.7d + phase)
+                    + 0.09f * (float) Math.sin(t * 11.3d + phase * 1.7d);
+            candles[i].color().set(CANDLE_COLOR)
+                    .mul(flicker * CANDLE_LIGHT_SCALE);
         }
     }
 }

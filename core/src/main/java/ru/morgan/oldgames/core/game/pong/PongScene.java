@@ -19,7 +19,7 @@ import ru.morgan.oldgames.core.render.Sprite;
  */
 final class PongScene {
 
-    private static final int BALL_LIGHT = 4;
+    private static final int BALL_LIGHT = Hall.POINT_LIGHT_COUNT;
     private static final float TRAIL_LIFE = 0.46f;
     private static final float TRAIL_STEP = 0.10f;
     private static final int MAX_TRAIL = 72;
