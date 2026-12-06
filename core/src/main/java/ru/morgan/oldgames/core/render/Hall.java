@@ -8,8 +8,11 @@ import org.joml.Vector3f;
  * рисуются кодом, чтобы у каждой свечи были своё пламя и свой источник.
  *
  * <p>Стиль — тёплый каменный зал: напольные канделябры со свечами, деревянный
- * стол, знамёна и ночные окна. Текстуры и тени рисует платформа по подсказке
- * {@link Material}; ядро задаёт только форму и палитру.</p>
+ * стол, советские знамёна на дальней стене. Окон нет: свет дают только свечи и
+ * огненный мяч, поэтому «солнце» и отражения окружения выключены, а зал
+ * остаётся тёмным до тех пор, пока огонь не поднесён близко. Текстуры и тени
+ * рисует платформа по подсказке {@link Material}; ядро задаёт только форму и
+ * палитру.</p>
  */
 public final class Hall {
 
@@ -28,12 +31,20 @@ public final class Hall {
     private static final float[] CANDLE_BASE = {0.921f, 0.989f, 0.919f};
     private static final float CANDLE_HEIGHT = 0.475f;
     private static final float CANDLE_RADIUS = 0.036f;
-    /** Свет одной свечи слабее прежнего факела: свечей на канделябре три. */
-    private static final float CANDLE_LIGHT_SCALE = 0.34f;
-    private static final float CANDLE_LIGHT_RADIUS = 18f;
+    /** Свет одной свечи: слабее огненного мяча, но достаёт до стен и знамён. */
+    private static final float CANDLE_LIGHT_SCALE = 0.52f;
+    private static final float CANDLE_LIGHT_RADIUS = 24f;
     private static final float[] WAX = {0.93f, 0.89f, 0.76f};
     /** Цвет запасной стойки из примитивов (когда модели нет в поставке). */
     private static final float[] BRASS = {0.76f, 0.55f, 0.23f};
+    /** Советское знамя на месте прежних окон: полотнище, древко и эмблема. */
+    private static final float BANNER_X = 16.5f;
+    private static final float BANNER_CENTER_Y = 3.05f;
+    private static final float BANNER_HALF_WIDTH = 1.75f;
+    private static final float BANNER_HALF_HEIGHT = 2.55f;
+    private static final float BANNER_Z = -21.26f;
+    private static final float[] BANNER_RED = {0.74f, 0.05f, 0.055f};
+    private static final float[] BANNER_GOLD = {0.92f, 0.72f, 0.22f};
     private static final float[][] CANDELABRA_POSITIONS = {
             {-12.5f, 0f, -8.5f},
             {12.5f, 0f, -8.5f},
@@ -68,7 +79,12 @@ public final class Hall {
                     new Vector3f(CANDLE_COLOR), CANDLE_LIGHT_RADIUS);
             lighting.setPointLight(index, candles[index]);
         }
-        lighting.fogDensity(0.007f);
+        // Окон больше нет: единственные источники — свечи и огненный мяч.
+        // Небольшой ambient оставляет силуэты, но не спорит с огнём.
+        lighting.sunEnabled(false)
+                .environmentEnabled(false)
+                .fogDensity(0.007f);
+        lighting.ambient().set(0.022f, 0.019f, 0.024f);
     }
 
     /** Смещение свечи по X от оси канделябра: левая, центральная, правая. */
@@ -166,21 +182,10 @@ public final class Hall {
                     0.55f, 0.51f, 0.45f, 0f, Material.STONE, false);
         }
 
-        // Ночные окна с золотыми рамами.
+        // Советские знамёна на месте прежних окон: синего света из стекла
+        // больше нет, источники — только свечи и огненный мяч.
         for (int sx = -1; sx <= 1; sx += 2) {
-            float x = sx * 16.5f;
-            renderer.drawBox(x, 5.6f, -21.50f, 2.6f, 3.6f, 0.06f,
-                    0.10f, 0.15f, 0.27f, 0.55f, Material.NONE, false);
-            renderer.drawBox(x, 9.35f, -21.32f, 2.85f, 0.16f, 0.16f,
-                    0.80f, 0.58f, 0.20f, 0f, Material.GOLD, false);
-            renderer.drawBox(x, 1.85f, -21.32f, 2.85f, 0.16f, 0.16f,
-                    0.80f, 0.58f, 0.20f, 0f, Material.GOLD, false);
-            renderer.drawBox(x - 2.7f, 5.6f, -21.32f, 0.16f, 3.6f, 0.16f,
-                    0.80f, 0.58f, 0.20f, 0f, Material.GOLD, false);
-            renderer.drawBox(x + 2.7f, 5.6f, -21.32f, 0.16f, 3.6f, 0.16f,
-                    0.80f, 0.58f, 0.20f, 0f, Material.GOLD, false);
-            renderer.drawBox(x, 5.6f, -21.34f, 0.08f, 3.6f, 0.10f,
-                    0.80f, 0.58f, 0.20f, 0f, Material.GOLD, false);
+            drawSovietBanner(renderer, sx * BANNER_X);
         }
 
         // Знамёна: полотнище, перекладина и гербовая бляха.
@@ -207,6 +212,40 @@ public final class Hall {
             renderer.drawBox(0f, 10.55f, sz, 25f, 0.28f, 0.28f,
                     0.36f, 0.25f, 0.15f, 0f, Material.WOOD, false);
         }
+    }
+
+    /**
+     * Советское знамя на дальней стене: красное полотнище на золотом древке,
+     * бахрома и эмблема «серп и молот». Эмблема вынесена вперёд полотнища,
+     * иначе её дальний край уходит за полотнище.
+     */
+    private void drawSovietBanner(Renderer renderer, float x) {
+        float rodY = BANNER_CENTER_Y + BANNER_HALF_HEIGHT + 0.10f;
+        renderer.drawBox(x, rodY, BANNER_Z - 0.03f,
+                BANNER_HALF_WIDTH + 0.24f, 0.055f, 0.06f,
+                BANNER_GOLD[0], BANNER_GOLD[1], BANNER_GOLD[2], 0.10f,
+                Material.GOLD, false);
+        for (int sx = -1; sx <= 1; sx += 2) {
+            renderer.drawSphere(x + sx * (BANNER_HALF_WIDTH + 0.26f), rodY,
+                    BANNER_Z - 0.03f, 0.13f,
+                    BANNER_GOLD[0], BANNER_GOLD[1], BANNER_GOLD[2], 0.10f,
+                    Material.GOLD);
+        }
+        renderer.drawBox(x, BANNER_CENTER_Y, BANNER_Z,
+                BANNER_HALF_WIDTH, BANNER_HALF_HEIGHT, 0.05f,
+                BANNER_RED[0], BANNER_RED[1], BANNER_RED[2], 0f,
+                Material.CLOTH, false);
+        renderer.drawBox(x, BANNER_CENTER_Y - BANNER_HALF_HEIGHT + 0.055f,
+                BANNER_Z + 0.01f, BANNER_HALF_WIDTH * 1.02f, 0.075f, 0.055f,
+                BANNER_GOLD[0], BANNER_GOLD[1], BANNER_GOLD[2], 0.10f,
+                Material.GOLD, false);
+        // Эмблема — билборд с антиалиасингом: из примитивов на такой
+        // дистанции серп и молот рассыпались в ступеньки. Плоскость билборда
+        // перпендикулярна взгляду, поэтому он вынесен вперёд с запасом: иначе
+        // дальний край уходит за полотнище.
+        renderer.drawSprite(x, BANNER_CENTER_Y - 0.05f, BANNER_Z + 0.75f,
+                2.30f, 2.30f, Sprite.EMBLEM,
+                0.72f, 0.55f, 0.16f, 0.90f);
     }
 
     private void drawColumns(Renderer renderer) {

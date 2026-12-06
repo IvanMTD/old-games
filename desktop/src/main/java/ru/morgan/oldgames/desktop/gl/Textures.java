@@ -1,5 +1,10 @@
 package ru.morgan.oldgames.desktop.gl;
 
+import java.awt.BasicStroke;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
 import java.io.IOException;
@@ -35,6 +40,7 @@ final class Textures implements AutoCloseable {
     private static final int FLAME_WIDTH = 128;
     private static final int FLAME_HEIGHT = 192;
     private static final int GLOW_SIZE = 128;
+    private static final int EMBLEM_SIZE = 256;
     private static final double TAU = Math.PI * 2d;
 
     /** Набор карт одного материала; {@code pbr=false} — процедурный фолбэк. */
@@ -45,6 +51,7 @@ final class Textures implements AutoCloseable {
     private final int white;
     private final int flame;
     private final int glow;
+    private final int emblem;
     private final int envMap;
     private final int envMipCount;
 
@@ -78,6 +85,7 @@ final class Textures implements AutoCloseable {
 
         flame = upload(flameImage(), false, false);
         glow = upload(glowImage(), false, false);
+        emblem = upload(emblemImage(), false, false);
 
         Env env = loadEnvironment(Path.of("assets", "env", "castle_zavelstein_cellar_1k.hdr"));
         envMap = env.id();
@@ -125,6 +133,10 @@ final class Textures implements AutoCloseable {
         return glow;
     }
 
+    int emblem() {
+        return emblem;
+    }
+
     private Maps maps(Material material) {
         return materials.getOrDefault(material, materials.get(Material.NONE));
     }
@@ -141,6 +153,7 @@ final class Textures implements AutoCloseable {
         ids.add(white);
         ids.add(flame);
         ids.add(glow);
+        ids.add(emblem);
         if (envMap != 0) {
             ids.add(envMap);
         }
@@ -400,6 +413,79 @@ final class Textures implements AutoCloseable {
             }
         }
         return image;
+    }
+
+    /**
+     * Золотая эмблема «серп и молот» с прозрачным фоном: белая фигура, цвет ей
+     * задаёт тонирование спрайта. Дуга и рукояти рисуются Java2D с
+     * антиалиасингом, поэтому на дальней стене они не рассыпаются в ступеньки.
+     */
+    private static BufferedImage emblemImage() {
+        BufferedImage image = new BufferedImage(EMBLEM_SIZE, EMBLEM_SIZE,
+                BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = image.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setColor(java.awt.Color.WHITE);
+
+        double cx = 118d;
+        double cy = 126d;
+        double outer = 92d;
+        double inner = 70d;
+        Path2D.Double blade = new Path2D.Double();
+        appendArc(blade, cx, cy, outer, 205d, 15d, true);
+        appendArc(blade, cx, cy, inner, 15d, 205d, false);
+        blade.closePath();
+        g.fill(blade);
+
+        g.setStroke(new BasicStroke(18f, BasicStroke.CAP_ROUND,
+                BasicStroke.JOIN_ROUND));
+        double startX = cx + Math.cos(Math.toRadians(205d)) * outer;
+        double startY = cy - Math.sin(Math.toRadians(205d)) * outer;
+        g.draw(new Line2D.Double(startX, startY,
+                cx - 86d, cy + 82d));
+
+        g.setStroke(new BasicStroke(20f, BasicStroke.CAP_ROUND,
+                BasicStroke.JOIN_ROUND));
+        g.draw(new Line2D.Double(cx - 74d, cy + 84d,
+                cx + 62d, cy - 58d));
+        g.fill(rotatedRect(cx + 86d, cy - 80d, 42d, 15d, 45d));
+        g.dispose();
+        return image;
+    }
+
+    private static void appendArc(Path2D path, double cx, double cy,
+                                  double radius, double fromDegrees,
+                                  double toDegrees, boolean move) {
+        int steps = 40;
+        for (int step = 0; step <= steps; step++) {
+            double t = step / (double) steps;
+            double angle = Math.toRadians(
+                    fromDegrees + (toDegrees - fromDegrees) * t);
+            double x = cx + Math.cos(angle) * radius;
+            double y = cy - Math.sin(angle) * radius;
+            if (step == 0 && move) {
+                path.moveTo(x, y);
+            } else {
+                path.lineTo(x, y);
+            }
+        }
+    }
+
+    private static Path2D rotatedRect(double cx, double cy, double halfLength,
+                                      double halfThickness, double degrees) {
+        double angle = Math.toRadians(degrees);
+        double dx = Math.cos(angle) * halfLength;
+        double dy = Math.sin(angle) * halfLength;
+        double px = -Math.sin(angle) * halfThickness;
+        double py = Math.cos(angle) * halfThickness;
+        Path2D path = new Path2D.Double();
+        path.moveTo(cx - dx - px, cy - dy - py);
+        path.lineTo(cx + dx - px, cy + dy - py);
+        path.lineTo(cx + dx + px, cy + dy + py);
+        path.lineTo(cx - dx + px, cy - dy + py);
+        path.closePath();
+        return path;
     }
 
     static int upload(BufferedImage image, boolean repeat, boolean srgb) {

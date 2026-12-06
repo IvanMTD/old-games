@@ -3,10 +3,14 @@ package ru.morgan.oldgames.core.render;
 import org.joml.Vector3f;
 
 /**
- * Освещение сцены: одно «солнце» (общий заполняющий свет), до шестнадцати
- * точечных источников (три свечи на каждом из четырёх канделябров, огненный мяч
- * и запас) и туман. Тени от «солнца» строит платформа: ядро задаёт только
- * направление и палитру.
+ * Освещение сцены: «солнце» (общий заполняющий свет), до шестнадцати точечных
+ * источников (три свечи на каждом из четырёх канделябров, огненный мяч и запас),
+ * отражения окружения и туман. Тени от «солнца» строит платформа: ядро задаёт
+ * только направление и палитру.
+ *
+ * <p>Зал со свечами отключает «солнце» и окружение, чтобы единственными
+ * источниками остались точечные огни. Флаги включены по умолчанию, поэтому
+ * отключение — осознанный выбор конкретной сцены.</p>
  */
 public final class Lighting {
 
@@ -22,6 +26,8 @@ public final class Lighting {
     private final Vector3f ambient = new Vector3f(0.13f, 0.125f, 0.16f);
     private final Vector3f fogColor = new Vector3f(0.025f, 0.020f, 0.028f);
     private float fogDensity = 0.007f;
+    private boolean sunEnabled = true;
+    private boolean environmentEnabled = true;
     private final PointLight[] points = new PointLight[MAX_POINT_LIGHTS];
 
     /** Точечный источник: позиция, цвет и радиус затухания. */
@@ -42,6 +48,26 @@ public final class Lighting {
 
     public Vector3f fogColor() {
         return fogColor;
+    }
+
+    /** Включён ли направленный заполняющий свет. */
+    public boolean sunEnabled() {
+        return sunEnabled;
+    }
+
+    public Lighting sunEnabled(boolean enabled) {
+        this.sunEnabled = enabled;
+        return this;
+    }
+
+    /** Включены ли диффузный свет и отражения из карты окружения. */
+    public boolean environmentEnabled() {
+        return environmentEnabled;
+    }
+
+    public Lighting environmentEnabled(boolean enabled) {
+        this.environmentEnabled = enabled;
+        return this;
     }
 
     public float fogDensity() {

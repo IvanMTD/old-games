@@ -24,6 +24,13 @@ final class PongScene {
     private static final float TRAIL_STEP = 0.10f;
     private static final int MAX_TRAIL = 72;
     private static final Vector3f BALL_COLOR = new Vector3f(1.0f, 0.55f, 0.16f);
+    /**
+     * Свет огненного мяча ярче свечи и достаёт до краёв стола: на тёмном зале
+     * видно, как пятно света летит вместе с мячом. Затухание квадратичное, так
+     * что радиус задаёт границу, а не яркость у самого мяча.
+     */
+    private static final float BALL_LIGHT_RADIUS = 16f;
+    private static final float BALL_LIGHT_GAIN = 2.0f;
     /** Линия, на которой мяч касается ракетки: здесь же стоит плоскость щита. */
     private static final float CONTACT_X = PongArena.PADDLE_X
             - PongArena.PADDLE_HALF_THICKNESS - PongArena.BALL_RADIUS;
@@ -35,7 +42,7 @@ final class PongScene {
     private final Hall hall = new Hall();
     private final List<TrailPoint> trail = new ArrayList<>();
     private final Lighting.PointLight ballLight = new Lighting.PointLight(
-            new Vector3f(), new Vector3f(BALL_COLOR), 7f);
+            new Vector3f(), new Vector3f(BALL_COLOR), BALL_LIGHT_RADIUS);
     private boolean hasLast;
     private float lastX;
     private float lastY;
@@ -121,7 +128,7 @@ final class PongScene {
         ballLight.position().set(ballX, PongArena.BALL_CENTER_Y, ballY);
         float flicker = 0.86f + 0.10f * (float) Math.sin(timeSeconds * 13.7d)
                 + 0.06f * (float) Math.sin(timeSeconds * 23.1d + 0.9d);
-        ballLight.color().set(BALL_COLOR).mul(flicker);
+        ballLight.color().set(BALL_COLOR).mul(flicker * BALL_LIGHT_GAIN);
         hall.lighting().setPointLight(BALL_LIGHT, ballLight);
     }
 
