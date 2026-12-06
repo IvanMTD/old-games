@@ -1,0 +1,137 @@
+# 06. Ассеты: источники, лицензии, конвейер
+
+## 1. Правила
+
+- Приоритет — **CC0**: можно использовать без обязательств, в том числе в
+  коммерческой сборке.
+- **CC-BY** допустим при обязательной атрибуции на экране «Лицензии» и в
+  `assets/ATTRIBUTION.md`.
+- **Не используем:** NC (non-commercial), ND (no-derivatives), «только для личных
+  проектов», лицензии без явного разрешения на распространение.
+- Лицензию проверяем **на странице загрузки** в момент скачивания — она может
+  отличаться от общего описания сайта.
+- Рядом с каждым паком храним исходный `LICENSE`/`readme` из архива.
+
+## 2. Источники
+
+### 2.1. 3D-модели
+
+| Источник | Лицензия | Что взять |
+|---|---|---|
+| [Kenney — Castle Kit](https://kenney.nl/assets/castle-kit) | CC0 | стены, башни, ворота, реквизит зала |
+| [Kenney — ассеты](https://kenney.nl/assets) | CC0 | мебель, сундуки, оружие, UI-рамки |
+| [Quaternius](https://quaternius.com/) | CC0 | low-poly средневековые деревни, замки, персонажи |
+| [KayKit — Medieval](https://kaylousberg.itch.io/) | CC0 | модульные подземелья, здания, пропсы |
+| [KayKit на GitHub](https://github.com/KayKit-Game-Assets) | CC0 | те же паки в исходном виде |
+| [Poly Haven — Models](https://polyhaven.com/models) | CC0 | реквизит, статуи, светильники |
+| [OpenGameArt](https://opengameart.org/) | CC0 / CC-BY | отдельные модели; фильтровать по лицензии |
+
+### 2.2. Текстуры и материалы
+
+| Источник | Лицензия | Что взять |
+|---|---|---|
+| [Poly Haven — Textures](https://polyhaven.com/textures) | CC0 | камень, дерево, ткань, металл (PBR) |
+| [ambientCG](https://ambientcg.com/) | CC0 | PBR-текстуры камня/досок/штукатурки |
+| [Kenney — Prototype/Textures](https://kenney.nl/assets) | CC0 | простые тайлы и UI |
+
+### 2.3. Музыка
+
+| Источник | Лицензия | Что взять |
+|---|---|---|
+| [Incompetech (Kevin MacLeod)](https://incompetech.com/music/royalty-free/) | CC-BY 4.0 | средневековые/эпические темы, обязательна атрибуция |
+| [OpenGameArt — Music](https://opengameart.org/) | CC0 / CC-BY | раздел Music: фоновые темы, фанфары |
+| [Pixabay Music](https://pixabay.com/music/) | Pixabay Content License | фон; проверить условия на странице трека |
+| [Kenney — Music Jingles](https://kenney.nl/assets) | CC0 | короткие джинглы победы/поражения |
+
+### 2.4. Звуковые эффекты
+
+| Источник | Лицензия | Что взять |
+|---|---|---|
+| [Kenney — Impact Sounds](https://kenney.nl/assets/impact-sounds) | CC0 | удары, отскоки, разрушения |
+| [Kenney — RPG Audio](https://kenney.nl/assets/rpg-audio) | CC0 | шаги, двери, монеты, интерфейс |
+| [FreeSound](https://freesound.org/) | CC0 / CC-BY | мечи, огонь, толпа, подъёмные механизмы |
+| [OpenGameArt — SFX](https://opengameart.org/) | CC0 / CC-BY | раздел Sound: специализированные эффекты |
+| [Pixabay Sound Effects](https://pixabay.com/sound-effects/) | Pixabay Content License | альтернатива; проверить трек |
+
+### 2.5. UI, иконки, шрифты
+
+| Источник | Лицензия | Что взять |
+|---|---|---|
+| [Game-icons.net](https://game-icons.net/) | CC-BY 3.0 | иконки мечей, щитов, паузы, звука |
+| [Kenney — Fantasy UI Pack](https://kenney.nl/assets) | CC0 | рамки, панели, кнопки |
+| [Google Fonts](https://fonts.google.com/) | OFL | **Forum**, **PT Serif** (кириллица), **Cinzel** (латиница) |
+| [Poly Haven — HDRIs](https://polyhaven.com/hdris) | CC0 | окружение для кузницы/зала (опционально) |
+
+## 3. Рекомендуемый стартовый набор
+
+- **Зал/меню:** Castle Kit (стены, арки, факелы) + Poly Haven (камень, дерево).
+- **Столы и доски игр:** простые модели-примитивы с текстурами дерева/камня; не
+  тащить тяжёлые модели под каждую игру.
+- **Персонажи/враги:** low-poly из Quaternius/KayKit (скелеты, гоблины, рыцари).
+- **Музыка:** 1 тема меню + по 1 теме на игру (можно переиспользовать 3–4 трека).
+- **SFX:** 15–25 общих звуков (удар, отскок, монета, победа, поражение, клик UI).
+- **Шрифты:** Forum + PT Serif (SDF-атласы, кириллица + латиница).
+
+## 4. Конвейер
+
+```text
+скачать → распаковать → проверить LICENSE → привести к glTF/GLB (Blender)
+        → оптимизировать (meshopt, LOD) → сжать текстуры (ASTC/ETC2 для мобильных)
+        → положить в assets/ + запись в manifest.json → атрибуция
+```
+
+- Модели: glTF 2.0 (`.glb`), масштаб в метрах, Y-up.
+- Текстуры: базовая — PNG/WebP; для мобильных — ASTC/ETC2 (или KTX2).
+- Звук: OGG Vorbis для музыки, WAV/OGG для коротких эффектов.
+- Атласы: UI и частицы — в атласах, чтобы уменьшить число draw calls.
+- Никаких «тяжёлых» исходников (`.blend`, `.psd`) в поставке — только результат и
+  лицензия.
+
+## 5. Манифест
+
+`assets/manifest.json` — единый источник правды об ассетах:
+
+```json
+{
+  "assets": [
+    {
+      "id": "castle.wall.stone",
+      "type": "model",
+      "path": "models/castle/wall_stone.glb",
+      "source": "https://kenney.nl/assets/castle-kit",
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "attribution": null
+    },
+    {
+      "id": "music.menu.tavern",
+      "type": "music",
+      "path": "audio/music/tavern.ogg",
+      "source": "https://incompetech.com/music/royalty-free/",
+      "author": "Kevin MacLeod",
+      "license": "CC-BY-4.0",
+      "attribution": "«Tavern» — Kevin MacLeod (incompetech.com), CC BY 4.0"
+    }
+  ]
+}
+```
+
+- `id` — стабильный, используется кодом (`AssetId.of("music.menu.tavern")`).
+- `attribution` обязателен для CC-BY; для CC0 — `null`.
+- Валидация манифеста — тест: у каждого ассета есть файл, лицензия и источник.
+
+## 6. Атрибуция
+
+- Экран «О программе → Лицензии»: список ассетов, авторов, лицензий и ссылок.
+- `assets/ATTRIBUTION.md` — тот же список для репозитория.
+- Для CC-BY указываем: название, автора, источник, лицензию, факт изменений
+  (если модель/текстура переработана).
+- Если в сборке есть CC-BY, экран «Лицензии» обязателен.
+
+## 7. Ограничения
+
+- **Mixamo/Adobe** и подобные сервисы — по умолчанию не используем: условия
+  переиспользования анимаций в играх требуют отдельной проверки.
+- **AI-ассеты** с неясным происхождением — не используем.
+- Музыка с Content-ID (крупные лейблы) — не используем даже при «free download».
+- Крупные паки не кладём в git целиком: только необходимые файлы + лицензия.
