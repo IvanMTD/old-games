@@ -22,15 +22,45 @@ Gradle-проект (`core` + `desktop`), фиксированный шаг си
 
 ### Запуск из IntelliJ IDEA
 
-1. `File → Open` → корень проекта с `build.gradle.kts`, дождаться синхронизации Gradle.
+`core` и `desktop` — это два Gradle-модуля, поэтому у каждого свой каталог `src`
+(`core/src`, `desktop/src`). Так и должно быть: это не дубликат, и назначать source
+roots вручную не нужно — их, как и библиотеки, IDEA берёт из Gradle.
+
+1. `File → Open` → папка `old-games` (в ней лежит `build.gradle.kts`), дождаться
+   синхронизации: в панели `Gradle` появятся модули `core` и `desktop`.
+   Если IDEA спросит про Gradle — `Import Gradle project` / `Load Gradle Project`.
 2. Запустить одним из способов:
    - в панели `Gradle`: `desktop → Tasks → application → run`;
    - открыть `desktop/src/main/java/ru/morgan/oldgames/desktop/DesktopLauncher.java`
      и нажать ▶ на `public static void main`.
 3. Если создаёте конфигурацию `Application` вручную — `Main class`:
-   `ru.morgan.oldgames.desktop.DesktopLauncher`, `Use classpath of module` —
-   модуль, в котором лежит этот класс.
-4. Нужен JDK 17 (`File → Project Structure → Project SDK`).
+   `ru.morgan.oldgames.desktop.DesktopLauncher`, `Use classpath of module` — модуль
+   `desktop` (в Gradle-импорте его имя начинается с `old-games.desktop`).
+4. Нужен JDK 17+ (`File → Project Structure → Project SDK`): сборка компилируется
+   тулчейном 17 из `build.gradle.kts`.
+
+#### Если IDEA открыла проект как Maven или «пустой»: всё красное, `-source 8`
+
+Признаки: в `Project Structure` один модуль `old-games`, `core/src` и `desktop/src`
+добавлены как source roots вручную, не находятся `org.lwjgl`, `org.joml`,
+`com.h2database`, а сообщения сборки ругаются на `-source 8`, `var` или `record`.
+Причина не в коде: в каталоге осталась `.idea` от прежней Maven-заготовки, а
+Gradle-проект так и не был подключён. В репозитории есть только Gradle-сборка
+(`build.gradle.kts`, `settings.gradle.kts`), `pom.xml` в ней нет.
+
+Лечение — один раз, с закрытой IDEA:
+
+1. `File → Close Project`.
+2. В корне репозитория удалить остатки старого проекта (они в `.gitignore`):
+   ```powershell
+   Remove-Item -Recurse -Force .idea, old-games.iml, target, out -ErrorAction SilentlyContinue
+   ```
+3. `File → Open` → папка `old-games`. IDEA сама импортирует Gradle: назначит
+   source roots, подтянет зависимости и предложит запуск `DesktopLauncher`.
+
+Если закрывать IDEA не хочется, в открытом проекте: панель `Gradle` → `+`
+(`Link Gradle Project`) → выбрать `build.gradle.kts` → `OK`, затем удалить старый
+модуль в `Project Structure → Modules`.
 
 ```powershell
 # все тесты (ядро + H2)
@@ -68,6 +98,10 @@ desktop/     # LWJGL-рендерер, GLFW-ввод, H2-хранилище, т�
 db/          # SQL-миграции (общие для H2 и SQLite)
 docs/        # проектные документы M0 и спецификация Понга M1
 ```
+
+`core` и `desktop` — отдельные Gradle-модули (см. `settings.gradle.kts`), поэтому у
+каждого свой `src`: `core/src/main/java` и `desktop/src/main/java`. В IDEA это два
+модуля; source roots и зависимости задаёт Gradle, вручную их не настраивают.
 
 ## Документы
 
