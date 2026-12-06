@@ -105,7 +105,10 @@ final class SkinnedModel implements AutoCloseable {
         if (image == null) {
             return null;
         }
-        return Textures.upload(image, false, true);
+        // У glTF начало UV — верхний левый угол, и Assimp отдаёт их как есть;
+        // строки не переворачиваем, иначе модель выбирает из палитры нижнюю
+        // белую половину и выглядит неокрашенной.
+        return Textures.upload(image, false, true, false);
     }
 
     SkinnedModelData data() {

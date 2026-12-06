@@ -11,7 +11,7 @@
 | Металл | `textures/metal/*.jpg` | [Metal Plate](https://polyhaven.com/a/metal_plate) | CC0-1.0 | уменьшено до 512², JPG q90 |
 | Окружение (HDRI) | `env/castle_zavelstein_cellar_1k.hdr` | [Castle Zavelstein Cellar](https://polyhaven.com/a/castle_zavelstein_cellar) | CC0-1.0 | без изменений, 1K |
 | Напольный канделябр | `models/brass_candelabra.mesh`, `models/brass_candelabra_diffuse.jpg` | [Brass Candleholders](https://polyhaven.com/a/brass_candleholders) | CC0-1.0 | из набора выделен узел `brass_candleholder_02` и материал `brass_candleholders_02` (латунь без встроенных свечей), glTF → `.mesh`, текстура 512² |
-| Гном-щитоносец (скелетная анимация) | `models/gnome_guard.glb` | [KayKit Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) — модель `Knight.glb` | CC0-1.0 | модель загружается в рантайме через Assimp; в игре играет роль гнома-щитоносца, доспех тонирован в золото материалом рендерера |
+| Гном-щитоносец (скелетная анимация) | `models/gnome_guard.glb` | [KayKit Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) — модель `Knight.glb` | CC0-1.0 | модель загружается в рантайме через Assimp; в игре играет роль гнома-щитоносца, встроенная палитра не перекрашивается |
 
 > Внешняя модель — только латунная стойка с тремя рожками. Воск, фитили, пламя и
 > точечные источники света рисуются кодом, поэтому свечи можно ставить точно в

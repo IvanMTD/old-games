@@ -79,20 +79,23 @@ Gradle-проект так и не был подключён. В репозит�
 Ещё: [рекорды](docs/screenshots/m1/03-records.png), [настройки](docs/screenshots/m1/04-settings.png),
 [пауза](docs/screenshots/m1/06-pause.png), [результат уровня](docs/screenshots/m1/07-result.png). Как сняты — [docs/screenshots/m1/README.md](docs/screenshots/m1/README.md).
 
-## PBR, канделябры, гномы в золотых доспехах и огненный мяч
+## PBR, канделябры, скелетная анимация и огненный мяч
 
 | Меню | Понг |
 |---|---|
-| ![Меню с канделябрами](docs/screenshots/merged/after/01-main-menu.png) | ![Понг с канделябрами и гномами в золотых доспехах](docs/screenshots/merged/after/05-pong.png) |
+| ![Меню с канделябрами](docs/screenshots/merged/after/01-main-menu.png) | ![Понг: рыцари на скелетной анимации](docs/screenshots/knight-textures/after/05-pong.png) |
 
 Текстуры берутся из CC0-наборов Poly Haven (albedo/normal/roughness/height,
 offset-parallax), окружение — CC0 HDRI. Напольный канделябр — CC0-модель
 латунной стойки с тремя рожками; воск, пламя и отдельный источник света на
 каждую свечу рисуются кодом. Гномы-щитоносцы в Понге — CC0-модель рыцаря KayKit
 со скелетом и клипами `Idle`/`Block_Hit`: Assimp (`lwjgl-assimp`) читает GLB в
-рантайме, поза считается по костям, доспех тонирован в золото. Если модели или
+рантайме, поза считается по костям, встроенная палитра модели (сталь, кожа,
+волосы, красный пояс) не перекрашивается, а ассеты находятся и при запуске не из
+корня репозитория. Если модели или
 скиннинга нет, включается прежняя процедурная фигура из примитивов. До/после и
 ограничения — [docs/screenshots/assimp](docs/screenshots/assimp/README.md),
+[docs/screenshots/knight-textures](docs/screenshots/knight-textures/README.md),
 [docs/screenshots/merged](docs/screenshots/merged/README.md),
 [docs/screenshots/candelabra](docs/screenshots/candelabra/README.md) и
 [docs/screenshots/gnome-reference](docs/screenshots/gnome-reference/README.md),

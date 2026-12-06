@@ -733,7 +733,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
             return models.get(id);
         }
         ModelMesh mesh = null;
-        Path path = Path.of("assets", "models", id + ".mesh");
+        Path path = Assets.resolve("models", id + ".mesh");
         if (Files.isRegularFile(path)) {
             try {
                 mesh = ModelMesh.load(path);
@@ -774,11 +774,13 @@ public final class GlRenderer implements Renderer, UiRenderer {
             return animatedModels.get(id);
         }
         SkinnedModel loaded = null;
+        boolean found = false;
         for (String extension : new String[] {".glb", ".gltf", ".fbx"}) {
-            Path path = Path.of("assets", "models", id + extension);
+            Path path = Assets.resolve("models", id + extension);
             if (!Files.isRegularFile(path)) {
                 continue;
             }
+            found = true;
             try {
                 SkinnedModelData data = SkinnedModelData.load(path);
                 loaded = SkinnedModel.load(data, textures.white());
@@ -787,6 +789,10 @@ public final class GlRenderer implements Renderer, UiRenderer {
                         + ": " + ex.getMessage());
             }
             break;
+        }
+        if (!found) {
+            LOG.warning(() -> "Скелетная модель не найдена: " + id
+                    + " (остаётся процедурная фигура)");
         }
         animatedModels.put(id, loaded);
         return loaded;
@@ -1074,12 +1080,12 @@ public final class GlRenderer implements Renderer, UiRenderer {
             GL20.glUniform1f(uniforms3d.get("uSkinned"), 1f);
             GL20.glUniform1f(uniforms3d.get("uUseUv"), 1f);
             GL20.glUniform1f(uniforms3d.get("uTexScale"), 0f);
-            // Тёплый тон поверх стальной палитры KayKit: доспех читается как
-            // золотой и совпадает со щитом, который рисуется кодом.
-            GL20.glUniform3f(uniforms3d.get("uColor"), 1f, 0.80f, 0.42f);
+            // Палитру модели не перекрашиваем: текстура KayKit — набор цветовых
+            // зон (сталь, кожа, ткань), и золотой тинт превращал её в один слиток.
+            GL20.glUniform3f(uniforms3d.get("uColor"), 1f, 1f, 1f);
             GL20.glUniform1f(uniforms3d.get("uEmissive"), 0f);
-            GL20.glUniform1f(uniforms3d.get("uRoughness"), 0.46f);
-            GL20.glUniform1f(uniforms3d.get("uMetallic"), 0.34f);
+            GL20.glUniform1f(uniforms3d.get("uRoughness"), 0.55f);
+            GL20.glUniform1f(uniforms3d.get("uMetallic"), 0.15f);
             GL20.glUniform1f(uniforms3d.get("uParallax"), 0f);
             GL20.glUniform1f(uniforms3d.get("uHasNormal"), 0f);
             GL20.glUniform1f(uniforms3d.get("uHasRough"), 0f);

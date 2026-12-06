@@ -1,7 +1,11 @@
 package ru.morgan.oldgames.desktop.gl;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+
+import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.Test;
 
@@ -65,6 +69,58 @@ class SkinnedModelDataTest {
             }
         }
         assertTrue(changed, "поза Idle не меняется со временем");
+    }
+
+    @Test
+    void headUvSamplesSkinFromPalette() throws Exception {
+        SkinnedModelData data = SkinnedModelData.load(model());
+        SkinnedModelData.MeshData head = null;
+        for (SkinnedModelData.MeshData mesh : data.meshes()) {
+            float maxU = 0f;
+            float maxV = 0f;
+            for (int vertex = 0; vertex < mesh.vertices().length / 8; vertex++) {
+                maxU = Math.max(maxU, mesh.vertices()[vertex * 8 + 6]);
+                maxV = Math.max(maxV, mesh.vertices()[vertex * 8 + 7]);
+            }
+            // Меш головы — единственный, чьи UV целиком лежат в левом верхнем
+            // углу палитры (кожа, волосы); у тела, рук и ног диапазон шире.
+            if (maxU < 0.35f && maxV < 0.25f) {
+                head = mesh;
+            }
+        }
+        assertNotNull(head, "в модели нет меша головы");
+        assertNotNull(head.texture(), "у головы нет текстуры");
+        BufferedImage palette = ImageIO.read(
+                new ByteArrayInputStream(head.texture().encoded()));
+        assertNotNull(palette, "встроенная текстура не декодируется");
+
+        // Та же выборка, что делает GPU: glTF-UV приходят сверху, поэтому
+        // v=0 — верхняя строка изображения (Textures.upload с flipY=false).
+        long red = 0L;
+        long green = 0L;
+        long blue = 0L;
+        int count = head.vertices().length / 8;
+        for (int vertex = 0; vertex < count; vertex++) {
+            float u = head.vertices()[vertex * 8 + 6];
+            float v = head.vertices()[vertex * 8 + 7];
+            int x = Math.min(palette.getWidth() - 1,
+                    Math.max(0, (int) (u * palette.getWidth())));
+            int y = Math.min(palette.getHeight() - 1,
+                    Math.max(0, (int) (v * palette.getHeight())));
+            int rgb = palette.getRGB(x, y);
+            red += (rgb >> 16) & 0xFF;
+            green += (rgb >> 8) & 0xFF;
+            blue += rgb & 0xFF;
+        }
+        long averageRed = red / count;
+        long averageGreen = green / count;
+        long averageBlue = blue / count;
+        assertTrue(averageRed > 180L,
+                "голова выбирает из палитры не кожу, а серую половину: RGB "
+                        + averageRed + "," + averageGreen + "," + averageBlue);
+        assertTrue(averageRed - averageBlue > 40L,
+                "кожа головы потеряла тон: RGB " + averageRed + ","
+                        + averageGreen + "," + averageBlue);
     }
 
     private static Path model() {

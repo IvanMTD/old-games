@@ -79,7 +79,7 @@ final class Textures implements AutoCloseable {
         flame = upload(flameImage(), false, false);
         glow = upload(glowImage(), false, false);
 
-        Env env = loadEnvironment(Path.of("assets", "env", "castle_zavelstein_cellar_1k.hdr"));
+        Env env = loadEnvironment(Assets.resolve("env", "castle_zavelstein_cellar_1k.hdr"));
         envMap = env.id();
         envMipCount = env.mipCount();
     }
@@ -153,14 +153,14 @@ final class Textures implements AutoCloseable {
 
     private static Maps loadMaterial(String folder, BufferedImage fallback,
                                     int flatNormal, int blackHeight, int whiteRough) {
-        BufferedImage albedo = read(Path.of("assets", "textures", folder, "albedo.jpg"));
+        BufferedImage albedo = read(Assets.resolve("textures", folder, "albedo.jpg"));
         if (albedo == null) {
             return new Maps(upload(fallback, true, true), flatNormal, whiteRough, blackHeight,
                     false);
         }
-        BufferedImage normal = read(Path.of("assets", "textures", folder, "normal.jpg"));
-        BufferedImage roughness = read(Path.of("assets", "textures", folder, "roughness.jpg"));
-        BufferedImage height = read(Path.of("assets", "textures", folder, "height.jpg"));
+        BufferedImage normal = read(Assets.resolve("textures", folder, "normal.jpg"));
+        BufferedImage roughness = read(Assets.resolve("textures", folder, "roughness.jpg"));
+        BufferedImage height = read(Assets.resolve("textures", folder, "height.jpg"));
         return new Maps(upload(albedo, true, true),
                 normal == null ? flatNormal : upload(normal, true, false),
                 roughness == null ? whiteRough : upload(roughness, true, false),
@@ -403,11 +403,21 @@ final class Textures implements AutoCloseable {
     }
 
     static int upload(BufferedImage image, boolean repeat, boolean srgb) {
+        return upload(image, repeat, srgb, true);
+    }
+
+    /**
+     * @param flipY переворачивать строки: {@code true} — стандартные UV OpenGL
+     *              (v=0 внизу), {@code false} — UV glTF (v=0 сверху), как их
+     *              отдаёт Assimp для встроенных текстур.
+     */
+    static int upload(BufferedImage image, boolean repeat, boolean srgb, boolean flipY) {
         int width = image.getWidth();
         int height = image.getHeight();
         int[] pixels = image.getRGB(0, 0, width, height, null, 0, width);
         ByteBuffer buffer = BufferUtils.createByteBuffer(width * height * 4);
-        for (int y = height - 1; y >= 0; y--) {
+        for (int row = 0; row < height; row++) {
+            int y = flipY ? height - 1 - row : row;
             for (int x = 0; x < width; x++) {
                 int argb = pixels[y * width + x];
                 buffer.put((byte) (argb >> 16));
