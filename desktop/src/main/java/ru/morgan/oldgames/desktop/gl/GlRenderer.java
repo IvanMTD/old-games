@@ -53,7 +53,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
             layout(location = 0) in vec3 aPos;
             layout(location = 1) in vec3 aNormal;
             layout(location = 2) in vec2 aUv;
-            layout(location = 3) in vec4 aBoneIds;
+            layout(location = 3) in ivec4 aBoneIds;
             layout(location = 4) in vec4 aWeights;
 
             uniform mat4 uProj;
@@ -310,7 +310,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
     private static final String VERTEX_DEPTH = """
             #version 330 core
             layout(location = 0) in vec3 aPos;
-            layout(location = 3) in vec4 aBoneIds;
+            layout(location = 3) in ivec4 aBoneIds;
             layout(location = 4) in vec4 aWeights;
             uniform mat4 uLightVP;
             uniform mat4 uModel;
@@ -429,6 +429,9 @@ public final class GlRenderer implements Renderer, UiRenderer {
         private String id;
         private String clip;
         private double time;
+        private String blendClip;
+        private double blendTime;
+        private float blend;
         private final Matrix4f model = new Matrix4f();
     }
 
@@ -651,7 +654,17 @@ public final class GlRenderer implements Renderer, UiRenderer {
                         float halfX, float halfY, float halfZ,
                         float red, float green, float blue, float emissive,
                         Material material, boolean castsShadow) {
-        model.identity().translate(cx, cy, cz).scale(halfX, halfY, halfZ);
+        drawBox(cx, cy, cz, halfX, halfY, halfZ, red, green, blue, emissive,
+                material, castsShadow, 0f);
+    }
+
+    @Override
+    public void drawBox(float cx, float cy, float cz,
+                        float halfX, float halfY, float halfZ,
+                        float red, float green, float blue, float emissive,
+                        Material material, boolean castsShadow, float rollZ) {
+        model.identity().translate(cx, cy, cz).rotateZ(rollZ)
+                .scale(halfX, halfY, halfZ);
         addCommand(MeshKind.CUBE, red, green, blue, emissive, material, castsShadow);
     }
 
@@ -688,7 +701,15 @@ public final class GlRenderer implements Renderer, UiRenderer {
     public void drawDisc(float cx, float cy, float cz, float radius, float thickness,
                          float red, float green, float blue, float emissive,
                          Material material, boolean castsShadow) {
-        model.identity().translate(cx, cy, cz)
+        drawDisc(cx, cy, cz, radius, thickness, red, green, blue, emissive,
+                material, castsShadow, 0f);
+    }
+
+    @Override
+    public void drawDisc(float cx, float cy, float cz, float radius, float thickness,
+                         float red, float green, float blue, float emissive,
+                         Material material, boolean castsShadow, float rollZ) {
+        model.identity().translate(cx, cy, cz).rotateZ(rollZ)
                 .scale(thickness * 0.5f, radius, radius);
         addCommand(MeshKind.DISC, red, green, blue, emissive, material, castsShadow);
     }
@@ -749,6 +770,16 @@ public final class GlRenderer implements Renderer, UiRenderer {
     public void drawAnimatedModel(String id, float x, float y, float z,
                                   float yaw, float height,
                                   String clip, double timeSeconds) {
+        drawAnimatedModel(id, x, y, z, yaw, height, clip, timeSeconds,
+                null, 0d, 0f);
+    }
+
+    @Override
+    public void drawAnimatedModel(String id, float x, float y, float z,
+                                  float yaw, float height,
+                                  String clip, double timeSeconds,
+                                  String blendClip, double blendTime,
+                                  float blend) {
         SkinnedModel skinned = animatedModel(id);
         if (skinned == null || height <= 0f) {
             return;
@@ -759,6 +790,9 @@ public final class GlRenderer implements Renderer, UiRenderer {
         command.id = id;
         command.clip = clip;
         command.time = timeSeconds;
+        command.blendClip = blendClip;
+        command.blendTime = blendTime;
+        command.blend = Math.max(0f, Math.min(1f, blend));
         // Нормализация как у .mesh: центр по X/Z, пол на Y=0, высота ровно height.
         command.model.identity().translate(x, y, z).rotateY(yaw).scale(scale)
                 .translate(-data.centerX(), -data.minY(), -data.centerZ());
@@ -930,7 +964,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 }
                 uploadMatrix(modelLocation, command.model);
                 GL20.glUniformMatrix4fv(bonesLocation, false,
-                        skinned.pose(command.clip, command.time));
+                        skinned.pose(command.clip, command.time,
+                                command.blendClip, command.blendTime, command.blend));
                 for (int meshIndex = 0; meshIndex < skinned.meshCount(); meshIndex++) {
                     skinned.bind(meshIndex);
                     GL11.glDrawElements(GL11.GL_TRIANGLES,
@@ -1109,7 +1144,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 }
                 uploadMatrix(uniforms3d.get("uModel"), command.model);
                 GL20.glUniformMatrix4fv(bonesLocation, false,
-                        skinned.pose(command.clip, command.time));
+                        skinned.pose(command.clip, command.time,
+                                command.blendClip, command.blendTime, command.blend));
                 for (int meshIndex = 0; meshIndex < skinned.meshCount(); meshIndex++) {
                     skinned.bind(meshIndex);
                     GL11.glDrawElements(GL11.GL_TRIANGLES,

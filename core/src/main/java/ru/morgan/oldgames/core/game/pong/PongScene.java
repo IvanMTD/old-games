@@ -35,6 +35,17 @@ final class PongScene {
     private static final float CONTACT_X = PongArena.PADDLE_X
             - PongArena.PADDLE_HALF_THICKNESS - PongArena.BALL_RADIUS;
     private static final float BASH_DECAY = 3.4f;
+    /** Клип Block_Hit проигрывается ~0,3 с — столько же длится выпад щитом. */
+    private static final double BASH_ANIMATION_SECONDS = 0.32d;
+    private static final float SHUFFLE_CYCLE_SECONDS = 1.067f;
+    private static final float SHUFFLE_DISTANCE = 1.2f;
+    private static final float SHUFFLE_MAX_RATE = 2.2f;
+    private static final float MOVE_SPEED_THRESHOLD = 0.4f;
+    private static final float MOVE_BLEND_RATE = 7f;
+    private static final float TILT_STIFFNESS = 150f;
+    private static final float TILT_DAMPING = 14f;
+    private static final float TILT_IMPULSE = 2.4f;
+    private static final float TILT_MAX = 0.22f;
 
     private record TrailPoint(float x, float y, float z, double born) {
     }
@@ -43,33 +54,36 @@ final class PongScene {
     private final List<TrailPoint> trail = new ArrayList<>();
     private final Lighting.PointLight ballLight = new Lighting.PointLight(
             new Vector3f(), new Vector3f(BALL_COLOR), BALL_LIGHT_RADIUS);
+    private final GnomeState left = new GnomeState();
+    private final GnomeState right = new GnomeState();
     private boolean hasLast;
     private float lastX;
     private float lastY;
     private boolean hasPreviousFrame;
-    private float previousBallX;
     private double previousTime;
-    private float leftBash;
-    private float rightBash;
-    private float leftBashZ;
-    private float rightBashZ;
 
     void render(Renderer renderer, float ballX, float ballY,
                 float playerY, float aiY, float paddleHalfHeight, double timeSeconds) {
         hall.setupPongCamera();
         updateBallLight(ballX, ballY, timeSeconds);
         updateTrail(ballX, ballY, timeSeconds);
-        updateBash(ballX, ballY, timeSeconds);
+        float dt = hasPreviousFrame
+                ? (float) (timeSeconds - previousTime) : 0f;
+        dt = Math.max(0f, Math.min(0.1f, dt));
+        left.update(dt, playerY);
+        right.update(dt, aiY);
+        previousTime = timeSeconds;
+        hasPreviousFrame = true;
         hall.draw(renderer, timeSeconds);
 
         // Вместо деревянных ракеток — гномы со щитами. Радиус щита повторяет
         // высоту ракетки уровня, чтобы мяч визуально попадал в щит.
         float shieldRadius = paddleHalfHeight + 0.15f;
         boolean animated = renderer.hasAnimatedModel(PongGnome.MODEL_ID);
-        PongGnome.draw(renderer, -1f, playerY, shieldRadius, leftBash, timeSeconds,
-                animated);
-        PongGnome.draw(renderer, 1f, aiY, shieldRadius, rightBash, timeSeconds,
-                animated);
+        PongGnome.draw(renderer, -1f, playerY, shieldRadius,
+                left.pose(timeSeconds), timeSeconds, animated);
+        PongGnome.draw(renderer, 1f, aiY, shieldRadius,
+                right.pose(timeSeconds), timeSeconds, animated);
         drawBashSparks(renderer);
 
         drawTrail(renderer, timeSeconds);
@@ -78,8 +92,8 @@ final class PongScene {
 
     /** Короткая вспышка искр на кромке щита в момент отбивания. */
     private void drawBashSparks(Renderer renderer) {
-        drawBashSpark(renderer, -1f, leftBash, leftBashZ);
-        drawBashSpark(renderer, 1f, rightBash, rightBashZ);
+        drawBashSpark(renderer, -1f, left.bash, left.bashZ);
+        drawBashSpark(renderer, 1f, right.bash, right.bashZ);
     }
 
     private void drawBashSpark(Renderer renderer, float side, float bash, float z) {
@@ -100,28 +114,85 @@ final class PongScene {
         }
     }
 
-    /** Выпад щитом после отскока от соответствующего гнома. */
-    private void updateBash(float ballX, float ballY, double timeSeconds) {
-        float dt = hasPreviousFrame
-                ? (float) (timeSeconds - previousTime) : 0f;
-        dt = Math.max(0f, Math.min(0.1f, dt));
-        if (hasPreviousFrame) {
-            // Окно шире шага мяча за кадр (до ~0.38): после отскока мяч уже
-            // успевает отойти от плоскости щита, и узкое окно пропускало удар.
-            if (Math.abs(ballX - CONTACT_X) < 0.55f && ballX < previousBallX) {
-                rightBash = 1f;
-                rightBashZ = ballY;
-            }
-            if (Math.abs(ballX + CONTACT_X) < 0.55f && ballX > previousBallX) {
-                leftBash = 1f;
-                leftBashZ = ballY;
-            }
+    /**
+     * Точный удар мяча по щиту из игровой логики ({@code bounceOffPaddle}).
+     * {@code direction > 0} — левый гном (мяч уходит вправо), иначе правый.
+     */
+    void onPaddleHit(float direction, float hitY) {
+        if (direction > 0f) {
+            left.hit(hitY);
+        } else {
+            right.hit(hitY);
         }
-        leftBash = Math.max(0f, leftBash - dt * BASH_DECAY);
-        rightBash = Math.max(0f, rightBash - dt * BASH_DECAY);
-        previousBallX = ballX;
-        previousTime = timeSeconds;
-        hasPreviousFrame = true;
+    }
+
+    /** Состояние одного гнома: выпад/наклон, фаза шага и переход стойка↔шаг. */
+    private static final class GnomeState {
+        private float bash;
+        private float bashZ;
+        private float tilt;
+        private float tiltVelocity;
+        private float phase;
+        private float moveBlend;
+        private float lastZ = Float.NaN;
+
+        private void hit(float hitY) {
+            bash = 1f;
+            bashZ = hitY;
+            // Импульс наклоняет щит к телу; пружина возвращает его обратно.
+            tiltVelocity += TILT_IMPULSE;
+        }
+
+        private void update(float dt, float paddleZ) {
+            if (Float.isNaN(lastZ)) {
+                lastZ = paddleZ;
+            }
+            float dz = paddleZ - lastZ;
+            lastZ = paddleZ;
+            float safeDt = Math.max(dt, 1e-4f);
+            float speed = Math.abs(dz) / safeDt;
+            float target = speed > MOVE_SPEED_THRESHOLD ? 1f : 0f;
+            moveBlend += (target - moveBlend) * Math.min(1f, safeDt * MOVE_BLEND_RATE);
+            moveBlend = Math.max(0f, Math.min(1f, moveBlend));
+            if (moveBlend > 0.01f) {
+                // Фазу ведём от пройденного пути, но ограничиваем частоту:
+                // ракетка ходит быстрее любого шага, иначе ноги «залипают».
+                float rate = Math.min(SHUFFLE_MAX_RATE,
+                        speed / SHUFFLE_DISTANCE * SHUFFLE_CYCLE_SECONDS);
+                phase += rate * safeDt;
+            }
+            bash = Math.max(0f, bash - safeDt * BASH_DECAY);
+            float acceleration = -TILT_STIFFNESS * tilt - TILT_DAMPING * tiltVelocity;
+            tiltVelocity += acceleration * safeDt;
+            tilt += tiltVelocity * safeDt;
+            tilt = Math.max(-TILT_MAX, Math.min(TILT_MAX, tilt));
+        }
+
+        private PongGnome.GnomePose pose(double timeSeconds) {
+            if (bash > 0.01f) {
+                // Во время удара основной клип — стойка/шаг, перекрытие —
+                // Block_Hit с весом bash: в момент контакта он полный, потом
+                // плавно уступает стойке.
+                String baseClip;
+                double baseTime;
+                if (moveBlend > 0.5f) {
+                    baseClip = "Guard_Shuffle";
+                    baseTime = phase;
+                } else {
+                    baseClip = "Blocking";
+                    baseTime = timeSeconds;
+                }
+                return new PongGnome.GnomePose(baseClip, baseTime,
+                        "Block_Hit", (1d - bash) * BASH_ANIMATION_SECONDS,
+                        bash, bash, tilt);
+            }
+            if (moveBlend > 0.01f) {
+                return new PongGnome.GnomePose("Blocking", timeSeconds,
+                        "Guard_Shuffle", phase, moveBlend, 0f, tilt);
+            }
+            return new PongGnome.GnomePose("Blocking", timeSeconds,
+                    null, 0d, 0f, 0f, tilt);
+        }
     }
 
     private void updateBallLight(float ballX, float ballY, double timeSeconds) {

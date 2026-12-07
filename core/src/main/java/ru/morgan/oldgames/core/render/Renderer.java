@@ -38,6 +38,18 @@ public interface Renderer {
         drawBox(cx, cy, cz, halfX, halfY, halfZ, red, green, blue, emissive);
     }
 
+    /**
+     * Параллелепипед с поворотом вокруг оси Z на {@code rollZ} радиан —
+     * наклон деталей щита. Платформы без поворота рисуют его без наклона.
+     */
+    default void drawBox(float cx, float cy, float cz,
+                         float halfX, float halfY, float halfZ,
+                         float red, float green, float blue, float emissive,
+                         Material material, boolean castsShadow, float rollZ) {
+        drawBox(cx, cy, cz, halfX, halfY, halfZ, red, green, blue, emissive,
+                material, castsShadow);
+    }
+
     void drawSphere(float cx, float cy, float cz, float radius,
                     float red, float green, float blue, float emissive);
 
@@ -68,6 +80,17 @@ public interface Renderer {
                           float red, float green, float blue, float emissive,
                           Material material, boolean castsShadow) {
         // Платформы без дисков рисуют щит другими примитивами.
+    }
+
+    /**
+     * Круглый диск с наклоном вокруг оси Z на {@code rollZ} радиан. Нужен
+     * щиту, который подаётся в сторону гнома при ударе.
+     */
+    default void drawDisc(float cx, float cy, float cz, float radius, float thickness,
+                          float red, float green, float blue, float emissive,
+                          Material material, boolean castsShadow, float rollZ) {
+        drawDisc(cx, cy, cz, radius, thickness, red, green, blue, emissive,
+                material, castsShadow);
     }
 
     /**
@@ -104,6 +127,19 @@ public interface Renderer {
                                    float yaw, float height,
                                    String clip, double timeSeconds) {
         // Платформы без скелетной анимации рисуют фолбэк примитивами.
+    }
+
+    /**
+     * Скелетная модель с кросс-фейдом: {@code blend=0} — {@code clip},
+     * {@code blend=1} — {@code blendClip}. Платформы без смешивания могут
+     * проигнорировать перекрытие и нарисовать основной клип.
+     */
+    default void drawAnimatedModel(String id, float x, float y, float z,
+                                   float yaw, float height,
+                                   String clip, double timeSeconds,
+                                   String blendClip, double blendTime,
+                                   float blend) {
+        drawAnimatedModel(id, x, y, z, yaw, height, clip, timeSeconds);
     }
 
     /** Доступна ли скелетная модель (файл найден и разобран). */

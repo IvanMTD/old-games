@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 
 import javax.imageio.ImageIO;
 
@@ -11,6 +12,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Assimp читает CC0-модель, находит скелет и клипы, а поза меняется со временем. */
@@ -27,6 +30,35 @@ class SkinnedModelDataTest {
         assertTrue(data.clipNames().contains("Idle"), "нет клипа Idle");
         assertTrue(data.clipNames().contains("Block_Hit"), "нет клипа Block_Hit");
         assertNotNull(data.clip("Idle"));
+    }
+
+    @Test
+    void sideShuffleCombinesStanceAndSpreadsLegs() throws Exception {
+        SkinnedModelData data = SkinnedModelData.load(model());
+        SkinnedModelData.Clip shuffle = data.clip("Guard_Shuffle");
+        assertNotNull(shuffle, "нет клипа бокового шаффла Guard_Shuffle");
+        SkinnedModelData.Clip blocking = data.clip("Blocking");
+
+        Integer arm = data.nodeIndex("upperarm.l");
+        Integer leg = data.nodeIndex("upperleg.l");
+        assertNotNull(arm, "нет узла upperarm.l");
+        assertNotNull(leg, "нет узла upperleg.l");
+        assertSame(blocking.channel(arm), shuffle.channel(arm),
+                "верх тела в Guard_Shuffle должен быть из Blocking");
+        assertNotSame(blocking.channel(leg), shuffle.channel(leg),
+                "ноги в Guard_Shuffle должны быть пересобраны под шаффл");
+
+        float[] together = new float[data.boneCount() * 16];
+        float[] apart = new float[data.boneCount() * 16];
+        data.evaluate(shuffle, 0d, together);
+        data.evaluate(shuffle, shuffle.duration() * 0.5d, apart);
+        assertFalse(Arrays.equals(together, apart), "ноги шаффла не двигаются");
+        for (float value : together) {
+            assertTrue(Float.isFinite(value), "в позе Guard_Shuffle есть NaN/Infinity");
+        }
+        for (float value : apart) {
+            assertTrue(Float.isFinite(value), "в позе Guard_Shuffle есть NaN/Infinity");
+        }
     }
 
     @Test

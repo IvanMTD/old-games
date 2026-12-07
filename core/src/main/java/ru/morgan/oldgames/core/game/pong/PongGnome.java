@@ -5,15 +5,17 @@ import ru.morgan.oldgames.core.render.Renderer;
 
 /**
  * Гном-щитоносец: воин с большим круглым золотым щитом. Если в поставке есть
- * скелетная модель {@code gnome_guard}, фигуру рисует Assimp-анимация со своей
- * палитрой ({@code Idle}/{@code Block_Hit}); иначе используется прежняя
- * процедурная фигура в золотых доспехах из примитивов ядра. Щит, искры и
- * выпад всегда рисуются кодом, поэтому щит точно стоит на линии удара.
+ * скелетная модель {@code gnome_guard}, фигуру рисует Assimp-анимация: стойка
+ * {@code Blocking}, боковой шаффл {@code Guard_Shuffle} и удар
+ * {@code Block_Hit}; иначе
+ * используется прежняя процедурная фигура в золотых доспехах из примитивов
+ * ядра. Щит, искры и выпад всегда рисуются кодом, поэтому щит точно стоит на
+ * линии удара.
  *
- * <p>Гном стоит у внешнего края стола, за игровым полем: тело уходит за стол, а
- * вытянутая рука выставляет щит на линию удара. В спокойном состоянии щит
- * плавно покачивается, при попадании мяча гном делает короткий выпад щитом
- * вперёд.</p>
+ * <p>Гном стоит у внешнего края стола, за игровым полем: тело уходит за стол,
+ * щитовая рука вынесена вперёд, вторая отведена назад. В покое щит плавно
+ * покачивается, при ударе гном подаётся корпусом, а щит наклоняется к нему и
+ * возвращается пружиной.</p>
  */
 final class PongGnome {
 
@@ -22,8 +24,6 @@ final class PongGnome {
     private static final float SHIELD_ARM_REACH = 1.20f;
     private static final float NEAR_SIDE_OFFSET = 1.30f;
     private static final float SHIELD_DEPTH = 0.20f;
-    /** Клип Block_Hit проигрывается ~0,3 с — столько же длится выпад щитом. */
-    private static final double BASH_ANIMATION_SECONDS = 0.32d;
 
     private static final float[] SKIN = {0.82f, 0.58f, 0.42f};
     private static final float[] NOSE = {0.90f, 0.53f, 0.38f};
@@ -44,107 +44,150 @@ final class PongGnome {
     }
 
     /**
+     * Поза скелетной модели: основной клип, перекрывающий клип и их веса.
+     * {@code blend} — вес {@code blendClip}; 0 — только основной клип.
+     */
+    record GnomePose(String clip, double clipTime, String blendClip,
+                     double blendTime, float blend, float bash, float tilt) {
+    }
+
+    /**
      * Рисует щит и гнома. {@code side} — +1 справа, -1 слева; {@code paddleZ} —
-     * игровая координата ракетки; {@code bash} — сила выпада щитом (0..1).
+     * игровая координата ракетки; {@code pose} — клипы, выпад и наклон щита.
      */
     static void draw(Renderer renderer, float side, float paddleZ,
-                     float shieldRadius, float bash, double timeSeconds,
+                     float shieldRadius, GnomePose pose, double timeSeconds,
                      boolean animated) {
         float phase = side > 0f ? 1.7f : 0.4f;
         // Гном крупнее ракетки и стоит у внешнего края стола: тело уходит за
-        // стол, а вытянутая рука выставляет щит на игровое поле.
+        // стол, а щитовая рука выставляет щит на игровое поле.
         float height = Math.max(4.6f, shieldRadius * 2.5f);
         float scale = height / NOMINAL_HEIGHT;
         float bob = 0.045f * (float) Math.sin(timeSeconds * 5.1d + phase);
+        float bash = pose.bash();
         float lunge = -side * 0.15f * bash;
         float bodyX = side * (PongArena.PADDLE_X + SHIELD_ARM_REACH * scale - 0.22f)
                 + lunge;
         float bodyZ = paddleZ + NEAR_SIDE_OFFSET;
         float baseY = 0.02f + bob;
 
-        drawShield(renderer, side, paddleZ, shieldRadius, bash, timeSeconds, phase);
+        drawShield(renderer, side, paddleZ, shieldRadius, bash, pose.tilt(),
+                timeSeconds, phase);
         if (animated) {
-            drawAnimatedBody(renderer, side, bodyX, baseY, bodyZ, height,
-                    bash, timeSeconds + phase);
+            drawAnimatedBody(renderer, side, bodyX, baseY, bodyZ, height, pose);
         } else {
             drawBody(renderer, bodyX, baseY, bodyZ, -side, scale);
         }
     }
 
     /**
-     * Скелетная модель вместо процедурной фигуры. Клип Idle покачивает гнома,
-     * Block_Hit срабатывает в момент удара по щиту.
+     * Скелетная модель: базовый клип стойки/шаффла и перекрытие (Block_Hit
+     * или Guard_Shuffle) с кросс-фейдом. Смешивание делает SkinnedModelData.
      */
     private static void drawAnimatedBody(Renderer renderer, float side,
                                          float bodyX, float baseY, float bodyZ,
-                                         float height, float bash,
-                                         double timeSeconds) {
-        boolean blocking = bash > 0.01f;
-        String clip = blocking ? "Block_Hit" : "Idle";
-        double clipTime = blocking
-                ? (1d - bash) * BASH_ANIMATION_SECONDS
-                : timeSeconds;
+                                         float height, GnomePose pose) {
         // Модель смотрит в +Z; поворот на ±90° разворачивает её к центру стола.
         float yaw = -side * (float) (Math.PI * 0.5d);
-        renderer.drawAnimatedModel(MODEL_ID, bodyX, baseY, bodyZ, yaw, height,
-                clip, clipTime);
+        if (pose.blendClip() == null || pose.blend() <= 0f) {
+            renderer.drawAnimatedModel(MODEL_ID, bodyX, baseY, bodyZ, yaw, height,
+                    pose.clip(), pose.clipTime());
+        } else {
+            renderer.drawAnimatedModel(MODEL_ID, bodyX, baseY, bodyZ, yaw, height,
+                    pose.clip(), pose.clipTime(),
+                    pose.blendClip(), pose.blendTime(), pose.blend());
+        }
     }
 
     private static void drawShield(Renderer renderer, float side, float paddleZ,
-                                   float radius, float bash, double timeSeconds,
-                                   float phase) {
+                                   float radius, float bash, float tilt,
+                                   double timeSeconds, float phase) {
         float facing = -side;
         float sway = 0.035f * (float) Math.sin(timeSeconds * 2.3d + phase);
         float x = side * (PongArena.PADDLE_X - 0.02f - 0.22f * bash);
         float y = radius + 0.02f + sway + 0.10f * bash;
         float z = paddleZ;
+        // Наклон к гному: положительный tilt двигает верх щита к телу.
+        float roll = -side * tilt;
+        float cos = (float) Math.cos(roll);
+        float sin = (float) Math.sin(roll);
 
         // Толстая золотая кромка, поле и утопленное кольцо: щит читается как
         // кованая пластина с рельефом, а не как плоский блин.
         renderer.drawDisc(x, y, z, radius, SHIELD_DEPTH,
-                GOLD[0], GOLD[1], GOLD[2], 0.24f, Material.GOLD, true);
-        renderer.drawDisc(x + facing * 0.02f, y, z, radius * 0.97f, 0.19f,
-                GOLD[0], GOLD[1], GOLD[2], 0.22f, Material.GOLD, true);
-        renderer.drawDisc(x + facing * 0.04f, y, z, radius * 0.84f, 0.17f,
-                GOLD_DARK[0], GOLD_DARK[1], GOLD_DARK[2], 0.14f,
-                Material.GOLD, true);
-        renderer.drawDisc(x + facing * 0.06f, y, z, radius * 0.76f, 0.15f,
-                GOLD[0], GOLD[1], GOLD[2], 0.22f, Material.GOLD, true);
+                GOLD[0], GOLD[1], GOLD[2], 0.24f, Material.GOLD, true, roll);
+        drawTiltedDisc(renderer, x, y, z, facing * 0.02f, 0f, cos, sin, roll,
+                radius * 0.97f, 0.19f,
+                GOLD[0], GOLD[1], GOLD[2], 0.22f);
+        drawTiltedDisc(renderer, x, y, z, facing * 0.04f, 0f, cos, sin, roll,
+                radius * 0.84f, 0.17f,
+                GOLD_DARK[0], GOLD_DARK[1], GOLD_DARK[2], 0.14f);
+        drawTiltedDisc(renderer, x, y, z, facing * 0.06f, 0f, cos, sin, roll,
+                radius * 0.76f, 0.15f,
+                GOLD[0], GOLD[1], GOLD[2], 0.22f);
 
         // Золотой крест и выпуклый умбон.
-        float front = x + facing * 0.14f;
-        renderer.drawBox(front, y, z,
+        float crossX = x + facing * 0.14f * cos;
+        float crossY = y + facing * 0.14f * sin;
+        renderer.drawBox(crossX, crossY, z,
                 0.03f, radius * 0.58f, radius * 0.055f,
                 GOLD_BRIGHT[0], GOLD_BRIGHT[1], GOLD_BRIGHT[2], 0.26f,
-                Material.GOLD, true);
-        renderer.drawBox(front, y, z,
+                Material.GOLD, true, roll);
+        renderer.drawBox(crossX, crossY, z,
                 0.03f, radius * 0.055f, radius * 0.58f,
                 GOLD_BRIGHT[0], GOLD_BRIGHT[1], GOLD_BRIGHT[2], 0.26f,
-                Material.GOLD, true);
-        renderer.drawDisc(x + facing * 0.15f, y, z, radius * 0.27f, 0.10f,
-                GOLD_BRIGHT[0], GOLD_BRIGHT[1], GOLD_BRIGHT[2], 0.26f,
-                Material.GOLD, true);
-        renderer.drawSphere(x + facing * 0.20f, y, z, radius * 0.13f,
+                Material.GOLD, true, roll);
+        drawTiltedDisc(renderer, x, y, z, facing * 0.15f, 0f, cos, sin, roll,
+                radius * 0.27f, 0.10f,
+                GOLD_BRIGHT[0], GOLD_BRIGHT[1], GOLD_BRIGHT[2], 0.26f);
+        drawTiltedSphere(renderer, x, y, z, facing * 0.20f, 0f, cos, sin,
+                radius * 0.13f,
                 GOLD_BRIGHT[0], GOLD_BRIGHT[1], GOLD_BRIGHT[2], 0.28f,
                 Material.GOLD);
-        renderer.drawSphere(x + facing * 0.26f, y, z, radius * 0.055f,
+        drawTiltedSphere(renderer, x, y, z, facing * 0.26f, 0f, cos, sin,
+                radius * 0.055f,
                 GOLD_DARK[0], GOLD_DARK[1], GOLD_DARK[2], 0.12f,
                 Material.GOLD);
         if (bash > 0.01f) {
             // Короткий блик на умбоне в момент удара.
-            renderer.drawSphere(x + facing * 0.30f, y, z, radius * 0.055f,
+            drawTiltedSphere(renderer, x, y, z, facing * 0.30f, 0f, cos, sin,
+                    radius * 0.055f,
                     1.0f, 0.94f, 0.68f, 2.0f * bash, Material.NONE);
         }
 
         // Заклёпки по кромке.
         for (int rivet = 0; rivet < 12; rivet++) {
             double angle = rivet * Math.PI / 6d;
-            float ry = y + (float) Math.cos(angle) * radius * 0.91f;
+            float dy = (float) Math.cos(angle) * radius * 0.91f;
             float rz = z + (float) Math.sin(angle) * radius * 0.91f;
-            renderer.drawSphere(x + facing * 0.14f, ry, rz, radius * 0.032f,
+            float dx = facing * 0.14f;
+            renderer.drawSphere(x + dx * cos - dy * sin,
+                    y + dx * sin + dy * cos, rz, radius * 0.032f,
                     GOLD_BRIGHT[0], GOLD_BRIGHT[1], GOLD_BRIGHT[2], 0.22f,
                     Material.GOLD);
         }
+    }
+
+    private static void drawTiltedDisc(Renderer renderer,
+                                       float pivotX, float pivotY, float z,
+                                       float dx, float dy, float cos, float sin,
+                                       float roll, float radius, float thickness,
+                                       float red, float green, float blue,
+                                       float emissive) {
+        renderer.drawDisc(pivotX + dx * cos - dy * sin,
+                pivotY + dx * sin + dy * cos, z, radius, thickness,
+                red, green, blue, emissive, Material.GOLD, true, roll);
+    }
+
+    private static void drawTiltedSphere(Renderer renderer,
+                                         float pivotX, float pivotY, float z,
+                                         float dx, float dy, float cos, float sin,
+                                         float radius,
+                                         float red, float green, float blue,
+                                         float emissive, Material material) {
+        renderer.drawSphere(pivotX + dx * cos - dy * sin,
+                pivotY + dx * sin + dy * cos, z, radius,
+                red, green, blue, emissive, material);
     }
 
     private static void drawBody(Renderer renderer, float bodyX, float baseY,
