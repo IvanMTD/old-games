@@ -41,7 +41,7 @@ public final class PongGame implements Game {
     /**
      * Итоговый счёт Понга складывается из трёх факторов (docs/games/PONG.md):
      * победы, перевеса в голах и времени матча. Доли — от базового порога
-     * уровня {@code T_n / M_n}; сумма максимумов — 1,2× порога.
+     * уровня {@code T_n / M_n}; сумма максимумов — 1,25× порога.
      */
     private static final double VICTORY_SHARE = 0.75d;
     private static final double MARGIN_SHARE_PER_GOAL = 0.03d;
