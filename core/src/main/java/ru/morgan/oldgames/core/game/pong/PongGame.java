@@ -354,6 +354,7 @@ public final class PongGame implements Game {
         if (direction > 0f) {
             ballTouchedByPlayer = true;
         }
+        scene.onPaddleHit(direction, hitY);
         context.audio().play(Audio.Cue.PADDLE_HIT);
     }
 

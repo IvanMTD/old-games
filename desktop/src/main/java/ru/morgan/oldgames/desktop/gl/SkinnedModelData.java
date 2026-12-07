@@ -49,11 +49,15 @@ final class SkinnedModelData {
 
     private static final int MAX_WEIGHTS = 4;
     private static final double DEFAULT_TICKS_PER_SECOND = 25d;
+    /** Максимальное разведение бёдер бокового шаффла, радианы. */
+    private static final float SHUFFLE_MAX_SPREAD = 0.24f;
+    private static final int SHUFFLE_KEYS = 24;
 
     private final List<MeshData> meshes;
     private final List<BoneData> bones;
     private final List<NodeData> nodes;
     private final Map<String, Clip> clips;
+    private final Map<String, Integer> nodeByName;
     private final Matrix4f rootInverse;
     private final float minY;
     private final float maxY;
@@ -66,12 +70,14 @@ final class SkinnedModelData {
 
     private SkinnedModelData(List<MeshData> meshes, List<BoneData> bones,
                              List<NodeData> nodes, Map<String, Clip> clips,
+                             Map<String, Integer> nodeByName,
                              Matrix4f rootInverse, float minY, float maxY,
                              float centerX, float centerZ) {
         this.meshes = List.copyOf(meshes);
         this.bones = List.copyOf(bones);
         this.nodes = List.copyOf(nodes);
         this.clips = Map.copyOf(clips);
+        this.nodeByName = Map.copyOf(nodeByName);
         this.rootInverse = new Matrix4f(rootInverse);
         this.minY = minY;
         this.maxY = maxY;
@@ -224,9 +230,67 @@ final class SkinnedModelData {
             }
         }
 
+        // Боковой шаффл «вместе-врозь»: верх тела — стойка Blocking, а ноги
+        // разводятся/сводятся поворотом бёдер вокруг локальной оси Z. Отдельный
+        // клип, чтобы рендерер не знал о масках, а темп вести от перемещения.
+        Clip blocking = clips.get("Blocking");
+        Integer leftLeg = nodeByName.get("upperleg.l");
+        Integer rightLeg = nodeByName.get("upperleg.r");
+        if (blocking != null && leftLeg != null && rightLeg != null) {
+            Clip shuffle = sideShuffle("Guard_Shuffle", blocking,
+                    leftLeg, rightLeg, nodes.size());
+            if (shuffle != null) {
+                clips.putIfAbsent(shuffle.name(), shuffle);
+            }
+        }
+
         Matrix4f rootInverse = matrix(scene.mRootNode().mTransformation()).invert();
-        return new SkinnedModelData(meshes, bones, nodes, clips, rootInverse,
-                minY, maxY, (minX + maxX) * 0.5f, (minZ + maxZ) * 0.5f);
+        return new SkinnedModelData(meshes, bones, nodes, clips, nodeByName,
+                rootInverse, minY, maxY, (minX + maxX) * 0.5f, (minZ + maxZ) * 0.5f);
+    }
+
+    private static Clip sideShuffle(String name, Clip base, int leftLeg,
+                                    int rightLeg, int nodeCount) {
+        List<Channel> channels = new ArrayList<>();
+        for (int node = 0; node < nodeCount; node++) {
+            Channel channel = base.channel(node);
+            if (channel == null) {
+                continue;
+            }
+            if (node == leftLeg || node == rightLeg) {
+                QuatKey[] rotations = shuffleRotations(channel.rotations(),
+                        base.duration(), node == leftLeg ? -1f : 1f);
+                channels.add(new Channel(node, channel.translations(),
+                        rotations, channel.scales()));
+            } else {
+                channels.add(channel);
+            }
+        }
+        if (channels.isEmpty()) {
+            return null;
+        }
+        return new Clip(name, Math.max(0.001f, base.duration()),
+                channels.toArray(Channel[]::new));
+    }
+
+    /**
+     * Ключи разведения бёдер: ноги вместе в начале/конце цикла и шире всего
+     * в середине. Поворот вокруг локальной Z бёдра двигает стопу в сторону.
+     */
+    private static QuatKey[] shuffleRotations(QuatKey[] base, float duration,
+                                              float side) {
+        QuatKey[] rotations = new QuatKey[SHUFFLE_KEYS + 1];
+        for (int index = 0; index <= SHUFFLE_KEYS; index++) {
+            float time = duration * index / SHUFFLE_KEYS;
+            float spread = SHUFFLE_MAX_SPREAD * 0.5f
+                    * (1f - (float) Math.cos(2d * Math.PI * index / SHUFFLE_KEYS));
+            Quaternionf rotation = new Quaternionf();
+            sampleRotation(base, time, rotation);
+            rotation.mul(new Quaternionf().rotateZ(side * spread)).normalize();
+            rotations[index] = new QuatKey(time, rotation.x, rotation.y,
+                    rotation.z, rotation.w);
+        }
+        return rotations;
     }
 
     private static void normalizeWeights(float[] weights, int[] boneIds, int vertex) {
@@ -420,6 +484,10 @@ final class SkinnedModelData {
         return name == null ? null : clips.get(name);
     }
 
+    Integer nodeIndex(String name) {
+        return name == null ? null : nodeByName.get(name);
+    }
+
     Clip firstClip() {
         return clips.isEmpty() ? null : clips.values().iterator().next();
     }
@@ -462,6 +530,59 @@ final class SkinnedModelData {
             }
             local[index].translationRotateScale(translation, rotation, scale);
         }
+        finish(out);
+    }
+
+    /**
+     * Смешивает две позы по узлам: {@code blend=0} — first, {@code blend=1} —
+     * second. Нужен для кросс-фейда стойка↔шаг и удара, без резкой смены клипа.
+     */
+    void evaluateBlend(Clip first, double firstTime, Clip second, double secondTime,
+                       float blend, float[] out) {
+        if (first == null) {
+            evaluate(second, secondTime, out);
+            return;
+        }
+        if (second == null || blend <= 0f) {
+            evaluate(first, firstTime, out);
+            return;
+        }
+        if (blend >= 1f) {
+            evaluate(second, secondTime, out);
+            return;
+        }
+        float f = blend;
+        float tFirst = (float) (firstTime % first.duration());
+        float tSecond = (float) (secondTime % second.duration());
+        for (int index = 0; index < nodes.size(); index++) {
+            NodeData node = nodes.get(index);
+            Vector3f firstTranslation = new Vector3f(node.translation());
+            Quaternionf firstRotation = new Quaternionf(node.rotation());
+            Vector3f firstScale = new Vector3f(node.scale());
+            Channel firstChannel = first.channel(index);
+            if (firstChannel != null) {
+                sampleVector(firstChannel.translations(), tFirst, firstTranslation);
+                sampleRotation(firstChannel.rotations(), tFirst, firstRotation);
+                sampleVector(firstChannel.scales(), tFirst, firstScale);
+            }
+            Vector3f secondTranslation = new Vector3f(node.translation());
+            Quaternionf secondRotation = new Quaternionf(node.rotation());
+            Vector3f secondScale = new Vector3f(node.scale());
+            Channel secondChannel = second.channel(index);
+            if (secondChannel != null) {
+                sampleVector(secondChannel.translations(), tSecond, secondTranslation);
+                sampleRotation(secondChannel.rotations(), tSecond, secondRotation);
+                sampleVector(secondChannel.scales(), tSecond, secondScale);
+            }
+            firstTranslation.lerp(secondTranslation, f);
+            firstRotation.slerp(secondRotation, f).normalize();
+            firstScale.lerp(secondScale, f);
+            local[index].translationRotateScale(firstTranslation, firstRotation, firstScale);
+        }
+        finish(out);
+    }
+
+    private void finish(float[] out) {
         for (int index = 0; index < nodes.size(); index++) {
             int parent = nodes.get(index).parent();
             if (parent < 0) {
