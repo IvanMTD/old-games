@@ -1,15 +1,21 @@
 package ru.morgan.oldgames.core.game;
 
+import java.util.List;
+
+import ru.morgan.oldgames.core.progress.ScorePart;
+
 /**
  * Итог уровня, который возвращает игра. Порог и вердикт проверяет ядро
  * ({@code RunService}), игра только сообщает цель и факт её выполнения.
  * <p>
  * {@code bonus} — очки за победу (уже с множителем уровня), которые игра
- * начислила одним разом в конце уровня и которые уже входят в {@code score}.
- * Нужен, чтобы экран результата показал состав счёта, а не «прыжок» очков;
- * {@code 0}, если бонуса нет.
+ * начислила одним разом в конце уровня и которые уже входят в {@code score};
+ * {@code 0}, если бонуса нет. {@code scoreParts} — необязательная расшифровка
+ * счёта по факторам (победа, перевес, время…): экран результата показывает
+ * её строками, чтобы игрок видел, из чего сложился счёт.
  */
-public record LevelOutcome(Status status, long score, long timeMs, long bonus) {
+public record LevelOutcome(Status status, long score, long timeMs, long bonus,
+                           List<ScorePart> scoreParts) {
 
     public enum Status {
         RUNNING,
@@ -33,10 +39,11 @@ public record LevelOutcome(Status status, long score, long timeMs, long bonus) {
         if (bonus > score) {
             throw new IllegalArgumentException("bonus не может быть больше score");
         }
+        scoreParts = scoreParts == null ? List.of() : List.copyOf(scoreParts);
     }
 
     public static LevelOutcome running() {
-        return new LevelOutcome(Status.RUNNING, 0L, 0L, 0L);
+        return new LevelOutcome(Status.RUNNING, 0L, 0L, 0L, List.of());
     }
 
     public static LevelOutcome completed(long score, long timeMs) {
@@ -44,11 +51,16 @@ public record LevelOutcome(Status status, long score, long timeMs, long bonus) {
     }
 
     public static LevelOutcome completed(long score, long timeMs, long bonus) {
-        return new LevelOutcome(Status.COMPLETED, score, timeMs, bonus);
+        return completed(score, timeMs, bonus, List.of());
+    }
+
+    public static LevelOutcome completed(long score, long timeMs, long bonus,
+                                         List<ScorePart> scoreParts) {
+        return new LevelOutcome(Status.COMPLETED, score, timeMs, bonus, scoreParts);
     }
 
     public static LevelOutcome failed(long score, long timeMs) {
-        return new LevelOutcome(Status.FAILED, score, timeMs, 0L);
+        return new LevelOutcome(Status.FAILED, score, timeMs, 0L, List.of());
     }
 
     public boolean finished() {

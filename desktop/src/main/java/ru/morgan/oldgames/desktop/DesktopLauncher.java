@@ -213,6 +213,17 @@ public final class DesktopLauncher {
             // видны выпад щитом и искры на кромке.
             pumpPlay(app, renderer, manualClock, 23, false);
             capture(window, outputDir.resolve("05b-pong-bash.png"));
+            // Камера вслед за мячом: тот же розыгрыш, мяч у игрока и у ИИ.
+            // Пять и девятнадцать шагов по десять кадров — кадры, на которых
+            // мяч ближе всего к левому и правому щиту.
+            for (int step = 1; step <= 5; step++) {
+                pumpPlay(app, renderer, manualClock, 10, false);
+            }
+            capture(window, outputDir.resolve("05c-camera-player.png"));
+            for (int step = 6; step <= 19; step++) {
+                pumpPlay(app, renderer, manualClock, 10, false);
+            }
+            capture(window, outputDir.resolve("05d-camera-ai.png"));
 
             pumpPlay(app, renderer, manualClock, 1, true);
             pump(app, renderer, manualClock, 3);

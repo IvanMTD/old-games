@@ -1,10 +1,14 @@
 package ru.morgan.oldgames.core.progress;
 
+import java.util.List;
+
 /**
  * Отчёт о попытке уровня для экрана результата. {@code baseScore} — очки без
  * множителя (для строки «базовые очки»), {@code score} — с множителем,
  * {@code bonus} — начисленный игрой бонус за победу в тех же очках, что и
  * {@code score} (уже входит в него; {@code 0}, если бонуса нет).
+ * {@code scoreParts} — расшифровка счёта по факторам от игры; пустой список,
+ * если игра её не даёт.
  */
 public record LevelReport(int levelNo,
                           Verdict verdict,
@@ -18,7 +22,12 @@ public record LevelReport(int levelNo,
                           boolean training,
                           boolean runCompleted,
                           int nextLevel,
-                          boolean newRecord) {
+                          boolean newRecord,
+                          List<ScorePart> scoreParts) {
+
+    public LevelReport {
+        scoreParts = scoreParts == null ? List.of() : List.copyOf(scoreParts);
+    }
 
     public boolean passed() {
         return verdict == Verdict.PASSED;

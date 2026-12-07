@@ -7,6 +7,7 @@ import ru.morgan.oldgames.core.input.InputState;
 import ru.morgan.oldgames.core.platform.Audio;
 import ru.morgan.oldgames.core.progress.GameSession;
 import ru.morgan.oldgames.core.progress.LevelReport;
+import ru.morgan.oldgames.core.progress.ScorePart;
 import ru.morgan.oldgames.core.progress.Verdict;
 import ru.morgan.oldgames.core.render.Renderer;
 import ru.morgan.oldgames.core.render.TextAlign;
@@ -228,7 +229,7 @@ public final class PlayScreen implements Screen {
     public void render(Renderer renderer, double alpha) {
         renderer.beginFrame();
         session.render(renderer, alpha);
-        drawHud(renderer.ui(), renderer);
+        drawHud(renderer.ui());
         if (state == State.COUNTDOWN) {
             drawCountdown(renderer.ui());
         }
@@ -364,7 +365,16 @@ public final class PlayScreen implements Screen {
                 format("play.result.score", Format.score(report.score()),
                         Format.score(report.target())), 20f);
         lineY += 32f;
-        if (report.bonus() > 0L) {
+        if (!report.scoreParts().isEmpty()) {
+            // Игра сама раскладывает счёт по факторам (в Понге — победа,
+            // перевес и время); очки уже с множителем и в сумме дают score.
+            for (ScorePart part : report.scoreParts()) {
+                addResultLine(x + padding, lineY, panelWidth - padding * 2f,
+                        format(part.labelKey(), part.value()) + ": +"
+                                + Format.score(part.points()), 18f);
+                lineY += 26f;
+            }
+        } else if (report.bonus() > 0L) {
             addResultLine(x + padding, lineY, panelWidth - padding * 2f,
                     format("play.result.bonus", Format.score(report.bonus())), 18f);
             lineY += 28f;
@@ -384,9 +394,11 @@ public final class PlayScreen implements Screen {
                 format("play.result.threshold", Format.score(report.target())
                         + " · ×" + report.multiplier()), 18f);
         lineY += 28f;
-        addResultLine(x + padding, lineY, panelWidth - padding * 2f,
-                format("play.result.time", Format.time(report.timeMs())), 18f);
-        lineY += 28f;
+        if (report.scoreParts().isEmpty()) {
+            addResultLine(x + padding, lineY, panelWidth - padding * 2f,
+                    format("play.result.time", Format.time(report.timeMs())), 18f);
+            lineY += 28f;
+        }
         addResultLine(x + padding, lineY, panelWidth - padding * 2f,
                 format("play.result.attempts", report.attempts()), 18f);
         lineY += 30f;
@@ -425,39 +437,35 @@ public final class PlayScreen implements Screen {
                 app.theme().textSecondary(), TextAlign.CENTER));
     }
 
-    private void drawHud(UiRenderer ui, Renderer renderer) {
+    private void drawHud(UiRenderer ui) {
         Theme theme = app.theme();
         LevelConfig config = session.config();
-        long score = session.context().score();
-        long target = config.scoreTarget();
         int multiplier = config.scoreMultiplier();
         float width = ui.width();
 
         ui.rect(20f, 18f, width - 40f, 74f, theme.panelFill());
         ui.rectOutline(20f, 18f, width - 40f, 74f, 1.5f, theme.panelBorder());
 
-        ui.text(format("play.score", Format.score(score), Format.score(target)),
-                38f, 28f, 19f, theme.textPrimary(), TextAlign.LEFT);
-        ui.rect(38f, 58f, 240f, 9f, theme.woodDark());
-        float ratio = target <= 0L ? 0f : Math.min(1f, (float) score / (float) target);
-        ui.rect(38f, 58f, 240f * ratio, 9f, theme.gold());
-        ui.rectOutline(38f, 58f, 240f, 9f, 1.5f, theme.panelBorder());
+        // Счёт уровня в Понге считается только в конце матча, поэтому слева и
+        // справа — голы: мои и соперника. Шкалы очков во время игры нет.
+        ui.text(session.context().hud().left(), 44f, 22f, 34f,
+                theme.gold(), TextAlign.LEFT);
+        ui.text(session.context().hud().right(), width - 44f, 22f, 34f,
+                theme.textPrimary(), TextAlign.RIGHT);
+
+        ui.text(format("play.level", config.levelNo()), width / 2f, 26f, 20f,
+                theme.textPrimary(), TextAlign.CENTER);
 
         boolean accent = multiplier >= 100;
-        ui.rect(298f, 30f, 92f, 36f, accent ? theme.red() : theme.woodDark());
-        ui.rectOutline(298f, 30f, 92f, 36f, 1.5f, accent ? theme.torch() : theme.gold());
-        ui.text(format("play.multiplier", multiplier), 344f, 37f, 20f,
-                accent ? theme.textPrimary() : theme.gold(), TextAlign.CENTER);
-
-        ui.text(format("play.level", config.levelNo()), width / 2f, 30f, 22f,
-                theme.textPrimary(), TextAlign.CENTER);
-        ui.text(session.context().hud().left(), width / 2f, 58f, 24f,
-                theme.gold(), TextAlign.CENTER);
-
-        ui.text(Format.time(session.elapsedMillis()), width - 38f, 28f, 20f,
-                theme.textPrimary(), TextAlign.RIGHT);
-        ui.text(session.context().hud().center(), width - 38f, 56f, 17f,
-                theme.textSecondary(), TextAlign.RIGHT);
+        float badgeWidth = 84f;
+        float badgeX = width / 2f - badgeWidth - 8f;
+        ui.rect(badgeX, 56f, badgeWidth, 28f, accent ? theme.red() : theme.woodDark());
+        ui.rectOutline(badgeX, 56f, badgeWidth, 28f, 1.5f,
+                accent ? theme.torch() : theme.gold());
+        ui.text(format("play.multiplier", multiplier), badgeX + badgeWidth / 2f, 59f,
+                17f, accent ? theme.textPrimary() : theme.gold(), TextAlign.CENTER);
+        ui.text(Format.time(session.elapsedMillis()), width / 2f + 8f, 60f, 16f,
+                theme.textSecondary(), TextAlign.LEFT);
 
         if (!app.platform().touch()) {
             ui.text(str("play.pauseHint"), width - 38f, ui.height() - 34f, 16f,

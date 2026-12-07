@@ -1,6 +1,7 @@
 package ru.morgan.oldgames.core.game.pong;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import ru.morgan.oldgames.core.game.Difficulty;
@@ -11,8 +12,10 @@ import ru.morgan.oldgames.core.game.LevelOutcome;
 import ru.morgan.oldgames.core.input.InputState;
 import ru.morgan.oldgames.core.platform.Audio;
 import ru.morgan.oldgames.core.progress.LevelRules;
+import ru.morgan.oldgames.core.progress.ScorePart;
 import ru.morgan.oldgames.core.progress.SeedMixer;
 import ru.morgan.oldgames.core.render.Renderer;
+import ru.morgan.oldgames.core.util.Format;
 
 /**
  * Понг — вертикальный срез базы: фикс-шаг, ввод, AABB/CCD-коллизии, HUD, проверка
@@ -31,10 +34,20 @@ public final class PongGame implements Game {
     private static final float POINT_DELAY = 0.9f;
     private static final float SERVE_DELAY = 0.9f;
     /**
-     * Матч идёт до десяти голов: игрок видит привычный счёт 0/10 … 10/10,
-     * и на десятом голе уровень заканчивается сразу.
+     * Матч идёт до десяти голов: побеждает тот, кто первым забьёт десять.
+     * Очки за голы во время матча не начисляются.
      */
     private static final int MATCH_GOALS = 10;
+    /**
+     * Итоговый счёт Понга складывается из трёх факторов (docs/games/PONG.md):
+     * победы, перевеса в голах и времени матча. Доли — от базового порога
+     * уровня {@code T_n / M_n}; сумма максимумов — 1,2× порога.
+     */
+    private static final double VICTORY_SHARE = 0.75d;
+    private static final double MARGIN_SHARE_PER_GOAL = 0.03d;
+    private static final double TIME_SHARE = 0.20d;
+    /** За матч дольше десяти минут бонус за время обнуляется. */
+    private static final long TIME_BONUS_ZERO_MS = 10L * 60L * 1000L;
 
     private enum Phase {
         SERVE,
@@ -68,7 +81,6 @@ public final class PongGame implements Game {
     private float aiReaction;
     private float aiMistakeChance;
     private float maxSpeed;
-    private long goalBase;
 
     private int playerGoals;
     private int aiGoals;
@@ -103,7 +115,6 @@ public final class PongGame implements Game {
         long seed = SeedMixer.mix(runSeed, levelNo);
         Map<String, String> params = new HashMap<>();
         params.put("matchGoals", Integer.toString(MATCH_GOALS));
-        params.put("goalBase", Long.toString(goalBase(levelNo)));
         params.put("ballSpeed", Float.toString(9.5f + levelNo * 0.7f));
         params.put("maxBallSpeed", Float.toString((9.5f + levelNo * 0.7f) * MAX_BALL_SPEED_FACTOR));
         params.put("paddleHalfHeight", Float.toString(2.2f - levelNo * 0.11f));
@@ -120,13 +131,31 @@ public final class PongGame implements Game {
                 LevelRules.target(levelNo), LevelRules.multiplier(levelNo), params);
     }
 
-    /**
-     * Базовая цена гола. Подобрана так, чтобы «сухая» победа 10:0 давала 1,2× базового
-     * порога, а победа с перевесом меньше 5 голов — не добирала порог (docs/games/PONG.md).
-     */
-    public static long goalBase(int levelNo) {
-        long baseTarget = LevelRules.baseTarget(levelNo);
-        return (long) Math.ceil(baseTarget * 1.2d / 15d);
+    /** Очки за саму победу: 75 % базового порога уровня. */
+    static long victoryBase(long baseTarget) {
+        return Math.round(baseTarget * VICTORY_SHARE);
+    }
+
+    /** Очки за перевес: 3 % базового порога за каждый гол перевеса. */
+    static long marginBase(long baseTarget, int margin) {
+        return Math.round(baseTarget * MARGIN_SHARE_PER_GOAL) * margin;
+    }
+
+    /** Очки за время: до 20 % базового порога, линейно к нулю за 10 минут. */
+    static long timeBase(long baseTarget, long timeMs) {
+        return Math.round(baseTarget * TIME_SHARE * timeFactor(timeMs));
+    }
+
+    /** Доля бонуса за время: 1 при мгновенной победе, 0 за 10 минут и дольше. */
+    static double timeFactor(long timeMs) {
+        double left = 1d - (double) Math.max(0L, timeMs) / (double) TIME_BONUS_ZERO_MS;
+        return Math.max(0d, Math.min(1d, left));
+    }
+
+    /** Базовый счёт победы из трёх факторов (без множителя уровня). */
+    static long baseScore(long baseTarget, int margin, long timeMs) {
+        return victoryBase(baseTarget) + marginBase(baseTarget, margin)
+                + timeBase(baseTarget, timeMs);
     }
 
     @Override
@@ -143,7 +172,6 @@ public final class PongGame implements Game {
         this.aiMistakeChance = levelConfig.floatParam("aiMistake", 0.15f);
         this.speed = levelConfig.floatParam("ballSpeed", 12f);
         this.maxSpeed = levelConfig.floatParam("maxBallSpeed", speed * MAX_BALL_SPEED_FACTOR);
-        this.goalBase = levelConfig.longParam("goalBase", 10L);
 
         this.playerGoals = 0;
         this.aiGoals = 0;
@@ -366,7 +394,6 @@ public final class PongGame implements Game {
         if (playerScored) {
             playerGoals++;
             lastScorer = 1;
-            context.addScore(goalBase);
             context.audio().play(Audio.Cue.GOAL);
         } else {
             aiGoals++;
@@ -385,39 +412,60 @@ public final class PongGame implements Game {
         return playerGoals >= MATCH_GOALS || aiGoals >= MATCH_GOALS;
     }
 
+    /**
+     * Сводит победу в очки из трёх факторов — победа, перевес, время
+     * (docs/games/PONG.md). До этого момента счёт уровня равен нулю: очков
+     * за голы в матче нет.
+     */
     private void finishMatch() {
         if (phase == Phase.DONE) {
             return;
         }
+        long elapsedMs = Math.round(context.elapsedSeconds() * 1000d);
         if (playerGoals > aiGoals) {
-            long margin = playerGoals - aiGoals;
-            long bonusBase = margin * goalBase / 2L;
-            long bonus = 0L;
-            if (bonusBase > 0L) {
-                context.addScore(bonusBase);
-                bonus = Math.multiplyExact(bonusBase, context.multiplier());
+            long baseTarget = config.scoreTarget() / config.scoreMultiplier();
+            int margin = playerGoals - aiGoals;
+            long victoryPoints = victoryBase(baseTarget);
+            long marginPoints = marginBase(baseTarget, margin);
+            long timePoints = timeBase(baseTarget, elapsedMs);
+            if (victoryPoints > 0L) {
+                context.addScore(victoryPoints);
             }
-            outcome = LevelOutcome.completed(context.score(),
-                    Math.round(context.elapsedSeconds() * 1000d), bonus);
+            if (marginPoints > 0L) {
+                context.addScore(marginPoints);
+            }
+            if (timePoints > 0L) {
+                context.addScore(timePoints);
+            }
+            int multiplier = context.multiplier();
+            List<ScorePart> parts = List.of(
+                    part("game.PONG.score.victory", playerGoals + ":" + aiGoals,
+                            victoryPoints, multiplier),
+                    part("game.PONG.score.margin", Integer.toString(margin),
+                            marginPoints, multiplier),
+                    part("game.PONG.score.time", Format.time(elapsedMs),
+                            timePoints, multiplier));
+            outcome = LevelOutcome.completed(context.score(), elapsedMs, 0L, parts);
             context.audio().play(Audio.Cue.WIN);
         } else {
-            outcome = LevelOutcome.failed(context.score(),
-                    Math.round(context.elapsedSeconds() * 1000d));
+            outcome = LevelOutcome.failed(context.score(), elapsedMs);
             context.audio().play(Audio.Cue.LOSE);
         }
         phase = Phase.DONE;
         updateHud();
     }
 
+    private static ScorePart part(String key, String value, long basePoints, int multiplier) {
+        return new ScorePart(key, value, Math.multiplyExact(basePoints, (long) multiplier));
+    }
+
     private void updateHud() {
         if (context == null) {
             return;
         }
-        // Счёт игрока — как прогресс 0/10 … 10/10: на десяти голах матч
-        // заканчивается сразу, а голы соперника видны отдельной строкой.
-        context.hud().set(playerGoals + " / " + MATCH_GOALS,
-                "Соперник: " + aiGoals,
-                "");
+        // Очки начисляются только в конце матча, поэтому HUD показывает голы:
+        // мои слева, соперника справа.
+        context.hud().set(Integer.toString(playerGoals), "", Integer.toString(aiGoals));
     }
 
     @Override

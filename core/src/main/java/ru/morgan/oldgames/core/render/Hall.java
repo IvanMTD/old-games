@@ -122,9 +122,16 @@ public final class Hall {
         return lighting;
     }
 
-    /** Камера Понга: сверху и чуть с фронта, чтобы читались обе ракетки. */
-    public void setupPongCamera() {
-        camera.set(0f, 8.8f, 16.0f, 0f, 0f, 0f).fov(50f).clip(0.1f, 120f);
+    /**
+     * Камера Понга: сверху и чуть с фронта, чтобы читались обе ракетки.
+     * {@code yaw} — поворот по дуге вслед за мячом (радиус сохраняется),
+     * {@code lift} — небольшой подъём камеры в крайних точках дуги.
+     */
+    public void setupPongCamera(float yaw, float lift) {
+        float radius = 16.0f;
+        camera.set(radius * (float) Math.sin(yaw), 8.8f + lift,
+                radius * (float) Math.cos(yaw), 0f, 0f, 0f)
+                .fov(50f).clip(0.1f, 120f);
     }
 
     /** Камера меню: медленное покачивание вокруг стола. */
