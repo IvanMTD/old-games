@@ -21,7 +21,8 @@ public final class Hall {
     /** Три свечи на канделябре: две на рожках и одна на вершине стойки. */
     private static final int CANDLES_PER_STAND = 3;
     /**
-     * Высота латунной стойки в метрах. Свечи в модели — отдельная геометрия,
+     * Высота латунной стойки в мировых единицах (1 единица = 0,3 м, см.
+     * {@link WorldScale}); это 0,87 м. Свечи в модели — отдельная геометрия,
      * поэтому её размеры ниже заданы в долях этой высоты.
      */
     private static final float CANDELABRA_HEIGHT = 2.90f;
@@ -29,19 +30,32 @@ public final class Hall {
     /** Положения свечей в долях высоты модели (замерены по glTF-узлу 02). */
     private static final float[] CANDLE_X = {-0.410f, -0.001f, 0.407f};
     private static final float[] CANDLE_BASE = {0.921f, 0.989f, 0.919f};
-    private static final float CANDLE_HEIGHT = 0.475f;
-    private static final float CANDLE_RADIUS = 0.036f;
+    /** Восковая свеча и её пламя — по таблице пропорций {@link WorldScale}. */
+    private static final float CANDLE_HEIGHT_UNITS =
+            WorldScale.units(WorldScale.CANDLE_HEIGHT_METERS);
+    private static final float CANDLE_RADIUS_UNITS =
+            WorldScale.units(WorldScale.CANDLE_DIAMETER_METERS) * 0.5f;
+    private static final float FLAME_HEIGHT_UNITS =
+            WorldScale.units(WorldScale.FLAME_HEIGHT_METERS);
+    private static final float FLAME_WIDTH_UNITS =
+            WorldScale.units(WorldScale.FLAME_WIDTH_METERS);
     /** Свет одной свечи: слабее огненного мяча, но достаёт до стен и знамён. */
     private static final float CANDLE_LIGHT_SCALE = 0.52f;
     private static final float CANDLE_LIGHT_RADIUS = 24f;
     private static final float[] WAX = {0.93f, 0.89f, 0.76f};
     /** Цвет запасной стойки из примитивов (когда модели нет в поставке). */
     private static final float[] BRASS = {0.76f, 0.55f, 0.23f};
-    /** Советское знамя на месте прежних окон: полотнище, древко и эмблема. */
+    /**
+     * Советское знамя на месте прежних окон: полотнище, древко и эмблема.
+     * Размер полотнища берётся из конвенции мира (1,2 × 2,4 м): оно висит в
+     * верхней части стены и по высоте сопоставимо с гномом.
+     */
     private static final float BANNER_X = 16.5f;
-    private static final float BANNER_CENTER_Y = 3.05f;
-    private static final float BANNER_HALF_WIDTH = 1.75f;
-    private static final float BANNER_HALF_HEIGHT = 2.55f;
+    private static final float BANNER_CENTER_Y = 4.20f;
+    private static final float BANNER_HALF_WIDTH =
+            WorldScale.units(WorldScale.BANNER_WIDTH_METERS) * 0.5f;
+    private static final float BANNER_HALF_HEIGHT =
+            WorldScale.units(WorldScale.BANNER_HEIGHT_METERS) * 0.5f;
     private static final float BANNER_Z = -21.26f;
     private static final float[] BANNER_RED = {0.74f, 0.05f, 0.055f};
     private static final float[] BANNER_GOLD = {0.92f, 0.72f, 0.22f};
@@ -97,7 +111,7 @@ public final class Hall {
     }
 
     private static float candleTopY(int slot) {
-        return candleBaseY(slot) + CANDLE_HEIGHT * CANDELABRA_HEIGHT;
+        return candleBaseY(slot) + CANDLE_HEIGHT_UNITS;
     }
 
     public Camera camera() {
@@ -188,18 +202,22 @@ public final class Hall {
             drawSovietBanner(renderer, sx * BANNER_X);
         }
 
-        // Знамёна: полотнище, перекладина и гербовая бляха.
+        // Гербовые знамёна: полотнище, перекладины и бляха. Тот же размер,
+        // что у советских (1,2 × 2,4 м), — по таблице пропорций зала.
         for (int sx = -1; sx <= 1; sx += 2) {
             float x = sx * 7f;
-            renderer.drawBox(x, 8.55f, -21.18f, 1.62f, 0.09f, 0.12f,
+            renderer.drawBox(x, BANNER_CENTER_Y + BANNER_HALF_HEIGHT + 0.10f, -21.18f,
+                    BANNER_HALF_WIDTH + 0.22f, 0.09f, 0.12f,
                     0.86f, 0.64f, 0.24f, 0f, Material.GOLD, true);
-            renderer.drawBox(x, 6.15f, -21.26f, 1.45f, 2.25f, 0.08f,
+            renderer.drawBox(x, BANNER_CENTER_Y, -21.26f,
+                    BANNER_HALF_WIDTH, BANNER_HALF_HEIGHT, 0.08f,
                     0.56f, 0.10f, 0.09f, 0f, Material.CLOTH, true);
-            renderer.drawBox(x, 3.82f, -21.24f, 1.50f, 0.09f, 0.10f,
+            renderer.drawBox(x, BANNER_CENTER_Y - BANNER_HALF_HEIGHT + 0.06f, -21.24f,
+                    BANNER_HALF_WIDTH + 0.03f, 0.09f, 0.10f,
                     0.86f, 0.64f, 0.24f, 0f, Material.GOLD, true);
-            renderer.drawBox(x, 6.15f, -21.14f, 0.52f, 0.52f, 0.04f,
+            renderer.drawBox(x, BANNER_CENTER_Y, -21.14f, 0.66f, 0.66f, 0.04f,
                     0.86f, 0.64f, 0.24f, 0f, Material.GOLD, true);
-            renderer.drawBox(x, 6.15f, -21.09f, 0.24f, 0.24f, 0.03f,
+            renderer.drawBox(x, BANNER_CENTER_Y, -21.09f, 0.32f, 0.32f, 0.03f,
                     0.56f, 0.10f, 0.09f, 0f, Material.CLOTH, true);
         }
 
@@ -242,10 +260,11 @@ public final class Hall {
         // Эмблема — билборд с антиалиасингом: из примитивов на такой
         // дистанции серп и молот рассыпались в ступеньки. Плоскость билборда
         // перпендикулярна взгляду, поэтому он вынесен вперёд с запасом: иначе
-        // дальний край уходит за полотнище.
+        // дальний край уходит за полотнище. Размер — доля ширины полотнища,
+        // чтобы при смене размера знамени эмблема не оставалась «маркой».
         renderer.drawSprite(x, BANNER_CENTER_Y - 0.05f, BANNER_Z + 0.75f,
-                2.30f, 2.30f, Sprite.EMBLEM,
-                0.72f, 0.55f, 0.16f, 0.90f);
+                BANNER_HALF_WIDTH * 1.35f, BANNER_HALF_WIDTH * 1.35f,
+                Sprite.EMBLEM, 0.72f, 0.55f, 0.16f, 0.90f);
     }
 
     private void drawColumns(Renderer renderer) {
@@ -311,10 +330,10 @@ public final class Hall {
     }
 
     private void drawCandle(Renderer renderer, float x, float z, int slot) {
-        float height = CANDLE_HEIGHT * CANDELABRA_HEIGHT;
+        float height = CANDLE_HEIGHT_UNITS;
         float base = candleBaseY(slot);
         renderer.drawCylinder(x, base + height * 0.5f, z,
-                CANDLE_RADIUS * CANDELABRA_HEIGHT, height,
+                CANDLE_RADIUS_UNITS, height,
                 WAX[0], WAX[1], WAX[2], 0.04f, Material.NONE, true);
         renderer.drawCylinder(x, base + height + 0.04f, z, 0.02f, 0.08f,
                 0.08f, 0.06f, 0.05f, 0f, Material.NONE, false);
@@ -394,9 +413,12 @@ public final class Hall {
             // Световой ореол вокруг пламени не рисуем: широкий аддитивный диск
             // давал лишнее свечение. Пламени и искр достаточно.
             // Пламя свечи ниже и уже прежнего факельного: это не чаша на шесте,
-            // а фитиль на восковой свече.
-            float height = 0.44f + 0.04f * (float) Math.sin(t * 9.3d + phase);
-            float width = 0.22f + 0.02f * (float) Math.sin(t * 11.1d + phase);
+            // а фитиль на восковой свече. Размеры берутся из таблицы пропорций,
+            // поэтому пламя не превращается в факел на тонкой свече.
+            float height = FLAME_HEIGHT_UNITS
+                    + 0.03f * (float) Math.sin(t * 9.3d + phase);
+            float width = FLAME_WIDTH_UNITS
+                    + 0.012f * (float) Math.sin(t * 11.1d + phase);
             renderer.drawSprite(x, flameBase + height * 0.5f, z,
                     width, height, Sprite.FLAME, 1.0f, 0.40f, 0.10f, 1.0f);
             renderer.drawSprite(x, flameBase + height * 0.42f, z,

@@ -30,6 +30,7 @@ import ru.morgan.oldgames.core.render.Renderer;
 import ru.morgan.oldgames.core.render.Sprite;
 import ru.morgan.oldgames.core.render.TextAlign;
 import ru.morgan.oldgames.core.render.UiRenderer;
+import ru.morgan.oldgames.core.render.WorldScale;
 import ru.morgan.oldgames.desktop.DesktopWindow;
 
 /**
@@ -1249,14 +1250,21 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 .put(command.alpha);
     }
 
-    private static float textureScale(Material material) {
+    /**
+     * Шаг трипланарных UV (периодов текстуры на мировую единицу). Считается от
+     * таблицы {@link WorldScale}, а не от вкуса: кирпич, камень пола и доска
+     * должны совпадать по размеру с гномом 1,5 м. Иначе кладка на дальней стене
+     * выглядит крошкой, а гном — великаном.
+     */
+    static float textureScale(Material material) {
         return switch (material) {
-            case STONE -> 0.22f;
-            case STONE_DARK -> 0.26f;
-            case FLOOR -> 0.33f;
+            case STONE, STONE_DARK -> WorldScale.textureUvPerUnit(
+                    WorldScale.BRICK_LENGTH_METERS, WorldScale.STONE_BRICKS_PER_TILE);
+            case FLOOR -> WorldScale.textureUvPerUnit(
+                    WorldScale.FLOOR_STONE_METERS, WorldScale.FLOOR_STONES_PER_TILE);
             case PLASTER -> 0.50f;
-            case WOOD -> 0.28f;
-            case WOOD_DARK -> 0.32f;
+            case WOOD, WOOD_DARK -> WorldScale.textureUvPerUnit(
+                    WorldScale.PLANK_WIDTH_METERS, WorldScale.WOOD_PLANKS_PER_TILE);
             case METAL -> 0.90f;
             case GOLD -> 0.80f;
             case CLOTH -> 1.10f;

@@ -2,6 +2,7 @@ package ru.morgan.oldgames.core.game.pong;
 
 import ru.morgan.oldgames.core.render.Material;
 import ru.morgan.oldgames.core.render.Renderer;
+import ru.morgan.oldgames.core.render.WorldScale;
 
 /**
  * Гном-щитоносец: воин с большим круглым золотым щитом. Если в поставке есть
@@ -20,6 +21,12 @@ import ru.morgan.oldgames.core.render.Renderer;
 final class PongGnome {
 
     static final String MODEL_ID = "gnome_guard";
+    /**
+     * Рост гнома по конвенции мира — 1,50 м ({@link WorldScale}). Он больше не
+     * привязан к высоте ракетки: щит по-прежнему совпадает с зоной удара и
+     * меняется от уровня к уровню, а сам гном остаётся одного роста.
+     */
+    static final float HEIGHT_UNITS = WorldScale.units(WorldScale.GNOME_HEIGHT_METERS);
     private static final float NOMINAL_HEIGHT = 2.9f;
     private static final float SHIELD_ARM_REACH = 1.20f;
     private static final float NEAR_SIDE_OFFSET = 1.30f;
@@ -61,7 +68,7 @@ final class PongGnome {
         float phase = side > 0f ? 1.7f : 0.4f;
         // Гном крупнее ракетки и стоит у внешнего края стола: тело уходит за
         // стол, а щитовая рука выставляет щит на игровое поле.
-        float height = Math.max(4.6f, shieldRadius * 2.5f);
+        float height = HEIGHT_UNITS;
         float scale = height / NOMINAL_HEIGHT;
         float bob = 0.045f * (float) Math.sin(timeSeconds * 5.1d + phase);
         float bash = pose.bash();

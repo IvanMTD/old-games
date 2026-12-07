@@ -86,7 +86,9 @@ Gradle-проект так и не был подключён. В репозит�
 | ![Меню с канделябрами](docs/screenshots/merged/after/01-main-menu.png) | ![Понг: рыцари на скелетной анимации](docs/screenshots/knight-textures/after/05-pong.png) |
 
 Текстуры берутся из CC0-наборов Poly Haven (albedo/normal/roughness/height,
-offset-parallax), окружение — CC0 HDRI. Напольный канделябр — CC0-модель
+offset-parallax), окружение — CC0 HDRI. Мир собран в единой шкале: 1 мировая
+единица = 0,30 м, гном 1,50 м, кирпич 0,30 × 0,15 м, доска 0,23 м — см.
+[docs/09-world-scale.md](docs/09-world-scale.md). Напольный канделябр — CC0-модель
 латунной стойки с тремя рожками; воск, пламя и отдельный источник света на
 каждую свечу рисуются кодом. Гномы-щитоносцы в Понге — CC0-модель рыцаря KayKit
 со скелетом и клипами `Blocking`/`Guard_Shuffle`/`Block_Hit`: Assimp (`lwjgl-assimp`) читает GLB в
@@ -138,6 +140,7 @@ docs/        # проектные документы M0 и спецификац�
 | [docs/07-levels.md](docs/07-levels.md) | Пороги очков, множители уровней, правила зачёта и баланс |
 | [docs/08-m1-implementation.md](docs/08-m1-implementation.md) | Что реализовано в M1, отклонения от проекта, кодировки, проверки |
 | [docs/games/PONG.md](docs/games/PONG.md) | Управление, параметры 10 уровней, цена гола, замеры времени и ограничения M1 |
+| [docs/09-world-scale.md](docs/09-world-scale.md) | Масштаб мира и пропорции: гном 1,5 м, кирпич, доски, свечи, знамёна, период текстур |
 | [db/migration/V1__init.sql](db/migration/V1__init.sql) | DDL начальной схемы H2 (проверен на H2 2.3.232) |
 
 ## Платформы и стек
