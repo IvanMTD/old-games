@@ -9,6 +9,7 @@ import ru.morgan.oldgames.core.input.InputState;
 import ru.morgan.oldgames.core.render.TextAlign;
 import ru.morgan.oldgames.core.render.UiRenderer;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,21 +51,26 @@ class UiButtonTest {
     }
 
     @Test
-    void longLabelFitsInsideNarrowButton() {
+    void buttonStretchesToLabelWithoutShrinkingText() {
         MeasuringUiRenderer renderer = new MeasuringUiRenderer();
-        Rect bounds = new Rect(100f, 100f, 120f, 44f);
-        UiButton button = new UiButton(bounds, "Без ограничения", UiButton.Style.QUIET,
-                () -> {
+        String label = "Без ограничения";
+        UiButton button = new UiButton(new Rect(100f, 100f, 120f, 44f), label,
+                UiButton.Style.QUIET, () -> {
                 });
+
+        float preferred = button.preferredWidth(renderer);
+        assertTrue(preferred >= renderer.textWidth(label, UiButton.DEFAULT_TEXT_SIZE)
+                        + UiButton.SIDE_PADDING * 2f - 0.01f,
+                "Ширина кнопки не учитывает подпись с полями: " + preferred);
+        button.setBounds(new Rect(100f, 100f, preferred, 44f));
 
         button.render(renderer, Theme.DEFAULT);
 
-        String text = renderer.lastText;
-        assertTrue(text != null && text.endsWith("…"), "Длинная подпись не обрезана: " + text);
-        float measured = renderer.textWidth(text, renderer.lastSize);
-        assertTrue(measured <= bounds.width() - 28f + 0.01f,
+        assertEquals(label, renderer.lastText);
+        assertEquals(UiButton.DEFAULT_TEXT_SIZE, renderer.lastSize, 0.001f);
+        float measured = renderer.textWidth(renderer.lastText, renderer.lastSize);
+        assertTrue(measured <= preferred - UiButton.SIDE_PADDING * 2f + 0.01f,
                 "Подпись шириной " + measured + " вылезает из кнопки");
-        assertTrue(renderer.lastSize >= 14f, "Кегль уменьшен ниже читаемого");
     }
 
     private static UiLayer layerWithButton(boolean[] clicked) {

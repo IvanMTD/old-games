@@ -80,12 +80,14 @@ public final class BootScreen extends UiScreen {
                 errorMessage, 20f, app.theme().textSecondary(), TextAlign.CENTER);
         message.setMaxWidth(width * 0.6f);
 
-        float buttonWidth = 220f;
+        String retryLabel = str("boot.retry");
+        String exitLabel = str("boot.exit");
+        float buttonWidth = uniformButtonWidth(220f, retryLabel, exitLabel);
         float y = height * 0.52f;
         button(new Rect(width / 2f - buttonWidth - 10f, y, buttonWidth, 52f),
-                str("boot.retry"), UiButton.Style.PRIMARY, this::load);
+                retryLabel, UiButton.Style.PRIMARY, this::load);
         button(new Rect(width / 2f + 10f, y, buttonWidth, 52f),
-                str("boot.exit"), UiButton.Style.SECONDARY, app::exit);
+                exitLabel, UiButton.Style.SECONDARY, app::exit);
     }
 
     private record BootData(Profile profile, Map<String, String> values) {

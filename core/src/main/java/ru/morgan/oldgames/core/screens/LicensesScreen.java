@@ -38,7 +38,9 @@ public final class LicensesScreen extends UiScreen {
                 app.theme().textSecondary(), TextAlign.LEFT);
         font.setMaxWidth(panelWidth - padding * 2f);
 
-        button(new Rect(width / 2f - 120f, y + 420f, 240f, 52f),
-                str("common.back"), UiButton.Style.PRIMARY, () -> app.screens().pop());
+        String backLabel = str("common.back");
+        float backWidth = buttonWidth(backLabel, 240f);
+        button(new Rect((width - backWidth) / 2f, y + 420f, backWidth, 52f),
+                backLabel, UiButton.Style.PRIMARY, () -> app.screens().pop());
     }
 }

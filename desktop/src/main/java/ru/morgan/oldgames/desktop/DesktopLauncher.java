@@ -21,10 +21,14 @@ import ru.morgan.oldgames.core.input.InputState;
 import ru.morgan.oldgames.core.loop.FixedStep;
 import ru.morgan.oldgames.core.progress.LevelRules;
 import ru.morgan.oldgames.core.render.UiRenderer;
+import ru.morgan.oldgames.core.save.GameInfo;
 import ru.morgan.oldgames.core.save.GameRun;
 import ru.morgan.oldgames.core.save.Profile;
 import ru.morgan.oldgames.core.save.SaveService;
+import ru.morgan.oldgames.core.screens.ContinueScreen;
+import ru.morgan.oldgames.core.screens.GameIntroScreen;
 import ru.morgan.oldgames.core.screens.GameSelectScreen;
+import ru.morgan.oldgames.core.screens.LicensesScreen;
 import ru.morgan.oldgames.core.screens.MainMenuScreen;
 import ru.morgan.oldgames.core.screens.PlayScreen;
 import ru.morgan.oldgames.core.screens.RecordsScreen;
@@ -187,6 +191,25 @@ public final class DesktopLauncher {
             app.screens().push(new SettingsScreen(app));
             pump(app, renderer, manualClock, 4);
             capture(window, outputDir.resolve("04-settings.png"));
+
+            app.screens().push(new ContinueScreen(app));
+            pump(app, renderer, manualClock, 8);
+            capture(window, outputDir.resolve("04b-continue.png"));
+            app.screens().pop();
+
+            GameInfo pong = app.saves().games().join().stream()
+                    .filter(info -> info.code().equals("PONG"))
+                    .findFirst()
+                    .orElseThrow();
+            app.screens().push(new GameIntroScreen(app, pong));
+            pump(app, renderer, manualClock, 8);
+            capture(window, outputDir.resolve("04c-game-intro.png"));
+            app.screens().pop();
+
+            app.screens().push(new LicensesScreen(app));
+            pump(app, renderer, manualClock, 3);
+            capture(window, outputDir.resolve("04d-licenses.png"));
+            app.screens().pop();
 
             GameRun active = repository.findInProgressRuns(profile.id()).get(0);
             app.runs().resume(active.id()).join();

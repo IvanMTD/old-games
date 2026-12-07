@@ -73,8 +73,8 @@ public final class GameSelectScreen extends UiScreen {
     protected void layout(float width, float height) {
         label(new Rect(0f, 34f, width, 52f), str("select.title"), 38f,
                 app.theme().textPrimary(), TextAlign.CENTER);
-        button(new Rect(24f, 34f, 140f, 44f), str("common.back"),
-                UiButton.Style.QUIET, () -> app.screens().pop());
+        button(new Rect(24f, 34f, buttonWidth(str("common.back"), 140f), 44f),
+                str("common.back"), UiButton.Style.QUIET, () -> app.screens().pop());
 
         if (loading) {
             label(new Rect(0f, height / 2f - 20f, width, 40f), str("common.loading"), 24f,
@@ -84,8 +84,10 @@ public final class GameSelectScreen extends UiScreen {
         if (!error.isEmpty()) {
             label(new Rect(width * 0.15f, height / 2f - 60f, width * 0.7f, 60f), error, 22f,
                     app.theme().danger(), TextAlign.CENTER);
-            button(new Rect(width / 2f - 110f, height / 2f + 10f, 220f, 48f),
-                    str("error.retry"), UiButton.Style.PRIMARY, this::load);
+            String retryLabel = str("error.retry");
+            float retryWidth = buttonWidth(retryLabel, 220f);
+            button(new Rect((width - retryWidth) / 2f, height / 2f + 10f, retryWidth, 48f),
+                    retryLabel, UiButton.Style.PRIMARY, this::load);
             return;
         }
 

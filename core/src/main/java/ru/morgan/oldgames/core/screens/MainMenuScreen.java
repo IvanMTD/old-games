@@ -59,7 +59,12 @@ public final class MainMenuScreen extends UiScreen {
         label(new Rect(0f, height * 0.10f + titleSize + 16f, width, 34f),
                 str("app.subtitle"), 21f, app.theme().textSecondary(), TextAlign.CENTER);
 
-        float menuWidth = Math.min(430f, width * 0.48f);
+        String continueLabel = inProgressCount > 0
+                ? format("menu.continueCount", inProgressCount)
+                : str("menu.continue");
+        float menuWidth = uniformButtonWidth(Math.min(430f, width * 0.48f),
+                str("menu.newGame"), continueLabel, str("menu.records"),
+                str("menu.settings"), str("menu.exit"));
         float x = (width - menuWidth) / 2f;
         float y = height * 0.38f;
         float buttonHeight = 56f;
@@ -70,9 +75,6 @@ public final class MainMenuScreen extends UiScreen {
                 () -> app.screens().push(new GameSelectScreen(app)));
         y += buttonHeight + gap;
 
-        String continueLabel = inProgressCount > 0
-                ? format("menu.continueCount", inProgressCount)
-                : str("menu.continue");
         UiButton continueButton = button(new Rect(x, y, menuWidth, buttonHeight), continueLabel,
                 UiButton.Style.SECONDARY,
                 () -> app.screens().push(new ContinueScreen(app)));
@@ -102,14 +104,15 @@ public final class MainMenuScreen extends UiScreen {
                     app.theme().danger(), TextAlign.CENTER);
         }
 
-        button(new Rect(24f, height - 64f, 180f, 40f),
-                str(app.strings().language().equals("en") ? "lang.en" : "lang.ru"),
+        String languageLabel = str(app.strings().language().equals("en") ? "lang.en" : "lang.ru");
+        float utilityWidth = uniformButtonWidth(180f, languageLabel, str("app.licenses"));
+        button(new Rect(24f, height - 64f, utilityWidth, 40f), languageLabel,
                 UiButton.Style.QUIET, () -> {
                     app.settings().toggleLanguage();
                     invalidate();
                 });
-        button(new Rect(width - 204f, height - 64f, 180f, 40f), str("app.licenses"),
-                UiButton.Style.QUIET,
+        button(new Rect(width - 24f - utilityWidth, height - 64f, utilityWidth, 40f),
+                str("app.licenses"), UiButton.Style.QUIET,
                 () -> app.screens().push(new LicensesScreen(app)));
         label(new Rect(0f, height - 40f, width, 24f),
                 format("app.version", App.VERSION), 16f, app.theme().textSecondary(),
@@ -135,7 +138,8 @@ public final class MainMenuScreen extends UiScreen {
                 app.theme().panelFill(), app.theme().gold(), 2f);
         label(new Rect(x + 24f, y + 32f, dialogWidth - 48f, 52f), message, 26f,
                 app.theme().textPrimary(), TextAlign.CENTER);
-        float buttonWidth = (dialogWidth - 72f) / 2f;
+        float buttonWidth = uniformButtonWidth((dialogWidth - 72f) / 2f,
+                yesLabel, str("common.cancel"));
         button(new Rect(x + 24f, y + dialogHeight - 84f, buttonWidth, 52f),
                 yesLabel, UiButton.Style.DANGER, onYes);
         button(new Rect(x + 48f + buttonWidth, y + dialogHeight - 84f, buttonWidth, 52f),

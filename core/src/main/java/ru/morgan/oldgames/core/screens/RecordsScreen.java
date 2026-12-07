@@ -120,8 +120,8 @@ public final class RecordsScreen extends UiScreen {
     private void layoutList(float width, float height) {
         label(new Rect(0f, 34f, width, 52f), str("records.title"), 38f,
                 app.theme().textPrimary(), TextAlign.CENTER);
-        button(new Rect(24f, 34f, 140f, 44f), str("common.back"),
-                UiButton.Style.QUIET, () -> app.screens().pop());
+        button(new Rect(24f, 34f, buttonWidth(str("common.back"), 140f), 44f),
+                str("common.back"), UiButton.Style.QUIET, () -> app.screens().pop());
 
         if (loading) {
             label(new Rect(0f, height / 2f, width, 40f), str("common.loading"), 24f,
@@ -169,8 +169,10 @@ public final class RecordsScreen extends UiScreen {
         label(new Rect(x + width * 0.54f, y + 8f, width * 0.18f, 24f),
                 Format.time(score.bestTimeMs()), 20f, app.theme().textSecondary(),
                 TextAlign.LEFT);
-        button(new Rect(x + width - 160f, y + (height - 42f) / 2f, 144f, 42f),
-                str("common.play"), UiButton.Style.QUIET,
+        String playLabel = str("common.play");
+        float playWidth = buttonWidth(playLabel, 144f);
+        button(new Rect(x + width - playWidth - 16f, y + (height - 42f) / 2f, playWidth, 42f),
+                playLabel, UiButton.Style.QUIET,
                 () -> openGame(info.code()));
     }
 
@@ -184,15 +186,18 @@ public final class RecordsScreen extends UiScreen {
         String title = info == null ? selectedCode : info.title(app.strings().language());
         label(new Rect(0f, 30f, width, 52f), title, 36f,
                 app.theme().textPrimary(), TextAlign.CENTER);
-        button(new Rect(24f, 30f, 220f, 44f), str("common.back"),
-                UiButton.Style.QUIET, () -> {
+        button(new Rect(24f, 30f, buttonWidth(str("common.back"), 140f), 44f),
+                str("common.back"), UiButton.Style.QUIET, () -> {
                     selectedCode = null;
                     shownSummary = null;
                     allMode = false;
                     invalidate();
                 });
-        button(new Rect(width - 280f, 30f, 256f, 44f),
-                str(allMode ? "records.bestTab" : "records.allTab"),
+        String bestTab = str("records.bestTab");
+        String allTab = str("records.allTab");
+        float tabWidth = uniformButtonWidth(256f, bestTab, allTab);
+        button(new Rect(width - 24f - tabWidth, 30f, tabWidth, 44f),
+                allMode ? bestTab : allTab,
                 UiButton.Style.SECONDARY,
                 () -> {
                     allMode = !allMode;
@@ -293,8 +298,11 @@ public final class RecordsScreen extends UiScreen {
             label(new Rect(margin + width * 0.42f, y + 12f, width * 0.28f, 26f),
                     Format.dateTime(run.finishedAt()), 16f, app.theme().textSecondary(),
                     TextAlign.LEFT);
-            button(new Rect(margin + width - margin * 2f - 130f, y + 7f, 120f, 38f),
-                    str("common.play"), UiButton.Style.QUIET, () -> openRun(run.id()));
+            String playLabel = str("common.play");
+            float playWidth = buttonWidth(playLabel, 144f);
+            button(new Rect(margin + (width - margin * 2f) - playWidth - 16f, y + 7f,
+                    playWidth, 38f), playLabel, UiButton.Style.QUIET,
+                    () -> openRun(run.id()));
             y += rowHeight + gap;
         }
     }
