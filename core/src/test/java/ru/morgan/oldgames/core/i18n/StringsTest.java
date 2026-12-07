@@ -39,4 +39,13 @@ class StringsTest {
         Strings strings = new Strings(Strings.RU);
         assertEquals("Уровень 3 пройден", strings.format("play.result.passed", 3));
     }
+
+    @Test
+    void playHudExplainsLevelAndMultiplierWithoutRawKey() {
+        Strings strings = new Strings(Strings.RU);
+        assertEquals("Уровень 3 из 10", strings.format("play.level", 3));
+        assertEquals("Множитель уровня: ×4", strings.format("play.feature", 4));
+        strings.setLanguage(Strings.EN);
+        assertEquals("Level 3 of 10", strings.format("play.level", 3));
+    }
 }

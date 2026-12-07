@@ -19,7 +19,7 @@
 | Понг | `core/game/pong` | 10 уровней, CCD-отскок, ИИ, HUD, счёт/порог, 2.5D-сцена |
 | Десктоп | `desktop/gl`, `DesktopWindow` | GLFW, OpenGL 3.3 core, PBR-материалы с normal/roughness/height-картами и параллаксом, карта теней, HDRI-окружение, модели `.mesh`, скелетная анимация через Assimp (`SkinnedModel`/`SkinnedModelData`, GLB, `Idle`/`Block_Hit`), спрайты пламени, атлас шрифта с кириллицей, ввод |
 | Звук | `desktop/OpenAlAudio`, `desktop/audio/SoundBank` | OpenAL (LWJGL 3), процедурные эффекты и музыкальные петли, шины master/music/sfx |
-| Скриншоты | `--screenshot` | реальные кадры приложения в `docs/screenshots/m1`, `style-upgrade`, `pbr`, `gnome-fire`, `gnome-shields`, `gnome-reference`, `candelabra`, `merged` и `world-scale` |
+| Скриншоты | `--screenshot` | реальные кадры приложения в `docs/screenshots/m1`, `style-upgrade`, `pbr`, `gnome-fire`, `gnome-shields`, `gnome-reference`, `candelabra`, `merged`, `world-scale` и `pong-ten-goals` |
 
 ## 2. Осознанные отклонения M1
 
@@ -45,9 +45,10 @@
    отдельными модулями.
 6. **H2.** Используется 2.3.232 (актуальная в Gradle-кэше); схема из
    `docs/02-database.md` проверена на 2.3.232, отличий от 2.2.224 нет.
-7. **Понг: матч до 11, а не до 5.** Иначе уровень длится 15–30 секунд и не
-   попадает в ориентир 2–5 минут. Цена гола и порог пересчитаны в
-   [docs/games/PONG.md](games/PONG.md).
+7. **Понг: матч до 10, а не до 5.** HUD показывает прогресс `0 / 10 … 10 / 10`,
+   и десятый гол сразу завершает уровень. Иначе матч до 5 длится 15–30 секунд
+   и не попадает в ориентир 2–5 минут; цена гола и порог под матч до 10
+   пересчитаны в [docs/games/PONG.md](games/PONG.md).
 8. **ИИ Понга ошибается специально.** С вероятностью 22 %→10 % он уводит ракетку
    не в ту сторону на мяче, который вернул игрок (не на подаче). Без этого
    идеальное предсказание делает матч бесконечным; тест на завершаемость это
@@ -68,7 +69,7 @@
 
 | Проверка | Как | Результат |
 |---|---|---|
-| Юнит-тесты ядра и H2 | `.\gradlew.bat test` | 90 тестов ядра и десктопа (включая 11 новых на масштаб мира), все зелёные |
+| Юнит-тесты ядра и H2 | `.\gradlew.bat test` | 91 тест ядра и десктопа (включая масштаб мира и счёт Понга), все зелёные |
 | CCD и физика Понга | `PongGameTest` | мяч не проходит сквозь ракетку на скорости 80 и длинном кадре |
 | Завершаемость матча | `PongGameTest` | пассивный игрок проигрывает, идеальный — выигрывает |
 | Детерминизм | `SeedMixerTest`, `PongGameTest` | одинаковый seed/уровень → одинаковый конфиг и симуляция |
@@ -132,10 +133,15 @@
 - **Подписи кнопок.** Кегль уменьшается под ширину кнопки, а если минимума не
   хватает — подпись обрезается многоточием. Это исправляет вылет русских
   подписей вроде «Без ограничения» на узких кнопках настроек.
+- **Счёт Понга.** Матч идёт до 10 голов: HUD показывает «Уровень N из 10»,
+  прогресс игрока «0 / 10 … 10 / 10» и голы соперника отдельной строкой;
+  десятый гол сразу завершает уровень. На отсчёте выводится «Множитель
+  уровня: ×N», а не сырой ключ строки.
 - **До/после:** [docs/screenshots/pbr](screenshots/pbr/README.md),
   [docs/screenshots/candelabra](screenshots/candelabra/README.md),
   [docs/screenshots/hall-light](screenshots/hall-light/README.md),
-  [docs/screenshots/world-scale](screenshots/world-scale/README.md).
+  [docs/screenshots/world-scale](screenshots/world-scale/README.md),
+  [docs/screenshots/pong-ten-goals](screenshots/pong-ten-goals/README.md).
 
 ## 6. Известные ограничения и следующий шаг
 

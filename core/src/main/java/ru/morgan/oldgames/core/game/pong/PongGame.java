@@ -30,7 +30,11 @@ public final class PongGame implements Game {
     private static final float MAX_STEP_DISTANCE = PongArena.BALL_RADIUS * 0.5f;
     private static final float POINT_DELAY = 0.9f;
     private static final float SERVE_DELAY = 0.9f;
-    private static final int MATCH_GOALS = 11;
+    /**
+     * Матч идёт до десяти голов: игрок видит привычный счёт 0/10 … 10/10,
+     * и на десятом голе уровень заканчивается сразу.
+     */
+    private static final int MATCH_GOALS = 10;
 
     private enum Phase {
         SERVE,
@@ -117,12 +121,12 @@ public final class PongGame implements Game {
     }
 
     /**
-     * Базовая цена гола. Подобрана так, чтобы «сухая» победа 11:0 давала 1,2× базового
+     * Базовая цена гола. Подобрана так, чтобы «сухая» победа 10:0 давала 1,2× базового
      * порога, а победа с перевесом меньше 5 голов — не добирала порог (docs/games/PONG.md).
      */
     public static long goalBase(int levelNo) {
         long baseTarget = LevelRules.baseTarget(levelNo);
-        return (long) Math.ceil(baseTarget * 1.2d / 16.5d);
+        return (long) Math.ceil(baseTarget * 1.2d / 15d);
     }
 
     @Override
@@ -409,8 +413,10 @@ public final class PongGame implements Game {
         if (context == null) {
             return;
         }
-        context.hud().set(playerGoals + " : " + aiGoals,
-                "Матч до " + MATCH_GOALS,
+        // Счёт игрока — как прогресс 0/10 … 10/10: на десяти голах матч
+        // заканчивается сразу, а голы соперника видны отдельной строкой.
+        context.hud().set(playerGoals + " / " + MATCH_GOALS,
+                "Соперник: " + aiGoals,
                 "");
     }
 
