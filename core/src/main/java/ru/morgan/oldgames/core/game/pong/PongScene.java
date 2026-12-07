@@ -56,6 +56,7 @@ final class PongScene {
             new Vector3f(), new Vector3f(BALL_COLOR), BALL_LIGHT_RADIUS);
     private final GnomeState left = new GnomeState();
     private final GnomeState right = new GnomeState();
+    private final PongCamera camera = new PongCamera();
     private boolean hasLast;
     private float lastX;
     private float lastY;
@@ -64,12 +65,13 @@ final class PongScene {
 
     void render(Renderer renderer, float ballX, float ballY,
                 float playerY, float aiY, float paddleHalfHeight, double timeSeconds) {
-        hall.setupPongCamera();
         updateBallLight(ballX, ballY, timeSeconds);
         updateTrail(ballX, ballY, timeSeconds);
         float dt = hasPreviousFrame
                 ? (float) (timeSeconds - previousTime) : 0f;
         dt = Math.max(0f, Math.min(0.1f, dt));
+        camera.update(ballX, dt);
+        hall.setupPongCamera(camera.yaw(), camera.lift());
         left.update(dt, playerY);
         right.update(dt, aiY);
         previousTime = timeSeconds;

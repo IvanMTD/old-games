@@ -151,15 +151,15 @@ public final class RunService {
         long score = outcome.score();
 
         if (outcome.status() == LevelOutcome.Status.FAILED) {
-            LevelReport report = buildReport(gameSession, Verdict.FAILED, score,
-                    outcome.bonus(), timeMs, false, false, false);
+            LevelReport report = buildReport(gameSession, Verdict.FAILED, outcome,
+                    timeMs, false, false, false);
             gameSession.report(report);
             attemptNo++;
             return CompletableFuture.completedFuture(report);
         }
         if (score < target) {
-            LevelReport report = buildReport(gameSession, Verdict.MISSED_TARGET, score,
-                    outcome.bonus(), timeMs, false, false, false);
+            LevelReport report = buildReport(gameSession, Verdict.MISSED_TARGET, outcome,
+                    timeMs, false, false, false);
             gameSession.report(report);
             attemptNo++;
             return CompletableFuture.completedFuture(report);
@@ -173,8 +173,8 @@ public final class RunService {
                     attemptNo = 1;
                     boolean runCompleted = levelNo == LevelRules.LEVEL_COUNT;
                     if (!runCompleted) {
-                        LevelReport report = buildReport(gameSession, Verdict.PASSED, score,
-                                outcome.bonus(), timeMs, false, false, false);
+                        LevelReport report = buildReport(gameSession, Verdict.PASSED, outcome,
+                                timeMs, false, false, false);
                         gameSession.report(report);
                         return CompletableFuture.completedFuture(report);
                     }
@@ -184,8 +184,8 @@ public final class RunService {
                                         .map(scoreRow -> scoreRow.bestRunId() != null
                                                 && scoreRow.bestRunId() == current.runId())
                                         .orElse(false);
-                                LevelReport report = buildReport(gameSession, Verdict.PASSED, score,
-                                        outcome.bonus(), timeMs, true, true, newRecord);
+                                LevelReport report = buildReport(gameSession, Verdict.PASSED, outcome,
+                                        timeMs, true, true, newRecord);
                                 gameSession.report(report);
                                 return report;
                             });
@@ -202,22 +202,22 @@ public final class RunService {
                 gameSession.config().scoreTarget(), gameSession.config().scoreMultiplier(),
                 timeMs, 1, true,
                 gameSession.config().levelNo() == LevelRules.LEVEL_COUNT,
-                current.currentLevel(), false);
+                current.currentLevel(), false, outcome.scoreParts());
         gameSession.report(report);
         return report;
     }
 
-    private LevelReport buildReport(GameSession gameSession, Verdict verdict, long score,
-                                    long bonus, long timeMs, boolean runCompleted,
+    private LevelReport buildReport(GameSession gameSession, Verdict verdict,
+                                    LevelOutcome outcome, long timeMs, boolean runCompleted,
                                     boolean training, boolean newRecord) {
         LevelConfig config = gameSession.config();
         int nextLevel = runCompleted
                 ? LevelRules.LEVEL_COUNT
                 : Math.min(LevelRules.LEVEL_COUNT, config.levelNo() + 1);
-        return new LevelReport(config.levelNo(), verdict, score, bonus,
-                baseScore(score, config.scoreMultiplier()), config.scoreTarget(),
+        return new LevelReport(config.levelNo(), verdict, outcome.score(), outcome.bonus(),
+                baseScore(outcome.score(), config.scoreMultiplier()), config.scoreTarget(),
                 config.scoreMultiplier(), timeMs, gameSession.attemptNo(), training,
-                runCompleted, nextLevel, newRecord);
+                runCompleted, nextLevel, newRecord, outcome.scoreParts());
     }
 
     private static long baseScore(long score, int multiplier) {

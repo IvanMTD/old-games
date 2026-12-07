@@ -33,15 +33,33 @@ class PongGameTest {
     }
 
     @Test
-    void goalBaseCalibratesThresholdToShutoutWin() {
+    void threeFactorScoreCalibratesThreshold() {
         for (int level = 1; level <= LevelRules.LEVEL_COUNT; level++) {
-            long goalBase = PongGame.goalBase(level);
-            long shutout = 10L * goalBase + 10L * goalBase / 2L;
-            assertTrue(shutout >= Math.round(1.2d * LevelRules.baseTarget(level)),
-                    "10:0 должен давать 1.2× базового порога на уровне " + level);
-            long narrow = 10L * goalBase + goalBase / 2L;
-            assertTrue(narrow < LevelRules.baseTarget(level),
-                    "10:9 не должен добирать порог на уровне " + level);
+            long baseTarget = LevelRules.baseTarget(level);
+            long shutout = PongGame.baseScore(baseTarget, 10, 180_000L);
+            assertTrue(shutout >= Math.round(1.15d * baseTarget),
+                    "10:0 за 3 минуты должен уверенно проходить порог на уровне " + level);
+            long comfortable = PongGame.baseScore(baseTarget, 5, 270_000L);
+            assertTrue(comfortable >= baseTarget,
+                    "10:5 за 4:30 должен добирать порог на уровне " + level);
+            long narrow = PongGame.baseScore(baseTarget, 1, 360_000L);
+            assertTrue(narrow < baseTarget,
+                    "10:9 за 6 минут не должен добирать порог на уровне " + level);
+        }
+    }
+
+    @Test
+    void laterLevelsAreFasterAndTheAiIsStronger() {
+        PongGame game = new PongGame();
+        for (int level = 1; level < LevelRules.LEVEL_COUNT; level++) {
+            LevelConfig current = game.levelConfig(1L, level);
+            LevelConfig next = game.levelConfig(1L, level + 1);
+            assertTrue(next.floatParam("ballSpeed", 0f) > current.floatParam("ballSpeed", 0f),
+                    "мяч должен ускоряться с уровнем " + level);
+            assertTrue(next.floatParam("aiSpeed", 0f) > current.floatParam("aiSpeed", 0f),
+                    "ИИ должен ускоряться с уровнем " + level);
+            assertTrue(next.floatParam("aiError", 0f) < current.floatParam("aiError", 0f),
+                    "ошибка прицела ИИ должна падать с уровнем " + level);
         }
     }
 
