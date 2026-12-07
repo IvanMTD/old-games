@@ -21,9 +21,11 @@ import ru.morgan.oldgames.core.input.InputState;
 import ru.morgan.oldgames.core.loop.FixedStep;
 import ru.morgan.oldgames.core.progress.LevelRules;
 import ru.morgan.oldgames.core.render.UiRenderer;
+import ru.morgan.oldgames.core.save.GameInfo;
 import ru.morgan.oldgames.core.save.GameRun;
 import ru.morgan.oldgames.core.save.Profile;
 import ru.morgan.oldgames.core.save.SaveService;
+import ru.morgan.oldgames.core.screens.GameIntroScreen;
 import ru.morgan.oldgames.core.screens.GameSelectScreen;
 import ru.morgan.oldgames.core.screens.MainMenuScreen;
 import ru.morgan.oldgames.core.screens.PlayScreen;
@@ -180,6 +182,15 @@ public final class DesktopLauncher {
             pump(app, renderer, manualClock, 8);
             capture(window, outputDir.resolve("02-game-select.png"));
 
+            GameInfo pong = repository.findGames().stream()
+                    .filter(info -> "PONG".equals(info.code()))
+                    .findFirst()
+                    .orElseThrow();
+            app.screens().push(new GameIntroScreen(app, pong));
+            pump(app, renderer, manualClock, 8);
+            capture(window, outputDir.resolve("02b-pong-intro.png"));
+            app.screens().pop();
+
             app.screens().push(new RecordsScreen(app));
             pump(app, renderer, manualClock, 8);
             capture(window, outputDir.resolve("03-records.png"));
@@ -191,9 +202,12 @@ public final class DesktopLauncher {
             GameRun active = repository.findInProgressRuns(profile.id()).get(0);
             app.runs().resume(active.id()).join();
             app.screens().push(new PlayScreen(app));
+            // Отсчёт старта: здесь видно название фичи уровня и множитель.
+            pumpPlay(app, renderer, manualClock, 30, false);
+            capture(window, outputDir.resolve("05a-countdown.png"));
             // Отдельный кадр в момент выпада щитом: на нём видно, что гном
             // отбивает мяч щитом, а не просто стоит за доской.
-            pumpPlay(app, renderer, manualClock, 360, false);
+            pumpPlay(app, renderer, manualClock, 330, false);
             capture(window, outputDir.resolve("05-pong.png"));
             // Кадр через 0,38 с после подачи: мяч отскакивает от правого щита,
             // видны выпад щитом и искры на кромке.

@@ -36,12 +36,12 @@ class PongGameTest {
     void goalBaseCalibratesThresholdToShutoutWin() {
         for (int level = 1; level <= LevelRules.LEVEL_COUNT; level++) {
             long goalBase = PongGame.goalBase(level);
-            long shutout = 11L * goalBase + 11L * goalBase / 2L;
+            long shutout = 10L * goalBase + 10L * goalBase / 2L;
             assertTrue(shutout >= Math.round(1.2d * LevelRules.baseTarget(level)),
-                    "11:0 должен давать 1.2× базового порога на уровне " + level);
-            long narrow = 11L * goalBase + goalBase / 2L;
+                    "10:0 должен давать 1.2× базового порога на уровне " + level);
+            long narrow = 10L * goalBase + goalBase / 2L;
             assertTrue(narrow < LevelRules.baseTarget(level),
-                    "11:10 не должен добирать порог на уровне " + level);
+                    "10:9 не должен добирать порог на уровне " + level);
         }
     }
 
