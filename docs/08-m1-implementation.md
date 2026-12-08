@@ -14,12 +14,12 @@
 | UI | `core/ui` | retained-дерево `UiNode`/`UiButton`/`UiLabel`/`UiPanel`, фокус с клавиатуры |
 | Game SPI | `core/game` | `Game`, `GameContext`, `LevelConfig`, `LevelOutcome`, `GameRegistry` |
 | Правила | `core/progress/LevelRules`, `SeedMixer` | 10 порогов/множителей, детерминированный seed уровня |
-| Прохождение | `core/progress/RunService` | вердикты `PASSED`/`MISSED_TARGET`/`FAILED`, попытки, тренировочный повтор, продолжение |
+| Прохождение | `core/progress/RunService` | вердикты `PASSED`/`MISSED_TARGET`/`FAILED`, попытки, **3 жизни на прохождение**, финал после 10 уровней, тренировочный повтор, продолжение |
 | Сохранения | `core/save`, `desktop/data/H2SaveRepository` | H2 файловый режим, миграция из `db/migration`, транзакция чекпойнта, рекорды, настройки |
 | Понг | `core/game/pong` | 10 уровней, CCD-отскок, ИИ, HUD, счёт/порог, 2.5D-сцена |
 | Десктоп | `desktop/gl`, `DesktopWindow` | GLFW, OpenGL 3.3 core, PBR-материалы с normal/roughness/height-картами и параллаксом, карта теней, HDRI-окружение, модели `.mesh`, скелетная анимация через Assimp (`SkinnedModel`/`SkinnedModelData`, GLB, `Idle`/`Block_Hit`), спрайты пламени, атлас шрифта с кириллицей, ввод |
 | Звук | `desktop/OpenAlAudio`, `desktop/audio/SoundBank` | OpenAL (LWJGL 3), процедурные эффекты и музыкальные петли, шины master/music/sfx |
-| Скриншоты | `--screenshot` | реальные кадры приложения в `docs/screenshots/m1`, `style-upgrade`, `pbr`, `gnome-fire`, `gnome-shields`, `gnome-reference`, `candelabra`, `merged`, `world-scale` и `pong-ten-goals` |
+| Скриншоты | `--screenshot` | реальные кадры приложения в `docs/screenshots/m1`, `style-upgrade`, `pbr`, `gnome-fire`, `gnome-shields`, `gnome-reference`, `candelabra`, `merged`, `world-scale`, `pong-ten-goals` и `pong-lives` |
 
 ## 2. Осознанные отклонения M1
 
@@ -53,6 +53,12 @@
    не в ту сторону на мяче, который вернул игрок (не на подаче). Без этого
    идеальное предсказание делает матч бесконечным; тест на завершаемость это
    проверяет.
+9. **Три жизни и финал.** Неудачная попытка тратит одну из трёх жизней
+   прохождения; на нуле прохождение получает статус `LOST` и начинается заново с
+   1-го уровня. Ручное «Заново» из паузы — не поражение и жизнь не тратит.
+   Остаток хранится в `game_run.lives_remaining` (миграция `V2__lives.sql`),
+   поэтому переживает «Продолжить». После 10-го уровня итоговая таблица
+   предлагает **Ещё раз** или **Выбрать игру**.
 
 ## 3. Кириллица и кодировки
 
@@ -74,6 +80,7 @@
 | Завершаемость матча | `PongGameTest` | пассивный игрок проигрывает, идеальный — выигрывает |
 | Детерминизм | `SeedMixerTest`, `PongGameTest` | одинаковый seed/уровень → одинаковый конфиг и симуляция |
 | Чекпойнт/рекорды | `RunServiceTest`, `H2SaveRepositoryTest` | одна транзакция, идемпотентность, tie-break по времени, каскад |
+| Жизни и финал | `RunServiceTest`, `H2SaveRepositoryTest` | списание за неудачу/недобор, 0 → `LOST`, сохранение при «Продолжить», миграция V1→V2 |
 | Подписи кнопок | `UiButtonTest.longLabelFitsInsideNarrowButton` | длинная подпись уменьшается и не вылезает за кнопку |
 | Рендер | `--screenshot` | 8 PNG 1600×900 в `m1`, `style-upgrade`, `pbr`, `gnome-fire` и `gnome-shields` без исключений |
 | Модели и текстуры | загрузка из `assets/` | `.mesh`-модели и PBR-карты читаются, процедурный фолбэк работает без файлов |

@@ -107,6 +107,10 @@ public final class RunService {
 
     private GameSession begin(int levelNo, int attempt, boolean training) {
         ActiveRun current = requireRun();
+        if (!training && current.livesRemaining() <= 0) {
+            throw new IllegalStateException(
+                    "Жизни закончились — начните прохождение заново");
+        }
         disposeSession();
 
         Game game = games.create(current.gameCode());
@@ -151,21 +155,14 @@ public final class RunService {
         long score = outcome.score();
 
         if (outcome.status() == LevelOutcome.Status.FAILED) {
-            LevelReport report = buildReport(gameSession, Verdict.FAILED, outcome,
-                    timeMs, false, false, false);
-            gameSession.report(report);
-            attemptNo++;
-            return CompletableFuture.completedFuture(report);
+            return failAttempt(gameSession, outcome, timeMs, Verdict.FAILED);
         }
         if (score < target) {
-            LevelReport report = buildReport(gameSession, Verdict.MISSED_TARGET, outcome,
-                    timeMs, false, false, false);
-            gameSession.report(report);
-            attemptNo++;
-            return CompletableFuture.completedFuture(report);
+            return failAttempt(gameSession, outcome, timeMs, Verdict.MISSED_TARGET);
         }
 
         ActiveRun current = requireRun();
+        int livesLeft = current.livesRemaining();
         return saves.completeLevel(current.runId(), levelNo, score, timeMs, gameSession.attemptNo())
                 .thenCompose(ignored -> {
                     int nextLevel = Math.min(LevelRules.LEVEL_COUNT, levelNo + 1);
@@ -174,7 +171,7 @@ public final class RunService {
                     boolean runCompleted = levelNo == LevelRules.LEVEL_COUNT;
                     if (!runCompleted) {
                         LevelReport report = buildReport(gameSession, Verdict.PASSED, outcome,
-                                timeMs, false, false, false);
+                                timeMs, false, false, false, livesLeft, false);
                         gameSession.report(report);
                         return CompletableFuture.completedFuture(report);
                     }
@@ -185,10 +182,38 @@ public final class RunService {
                                                 && scoreRow.bestRunId() == current.runId())
                                         .orElse(false);
                                 LevelReport report = buildReport(gameSession, Verdict.PASSED, outcome,
-                                        timeMs, true, true, newRecord);
+                                        timeMs, true, true, newRecord, livesLeft, false);
                                 gameSession.report(report);
                                 return report;
                             });
+                });
+    }
+
+    /**
+     * Неудачная попытка тратит жизнь. Остаток пишется абсолютным значением,
+     * поэтому повтор после сбоя записи не спишет жизнь дважды, а прохождение
+     * помечается {@code LOST}, когда жизнь последняя.
+     */
+    private CompletableFuture<LevelReport> failAttempt(GameSession gameSession,
+                                                       LevelOutcome outcome, long timeMs,
+                                                       Verdict verdict) {
+        ActiveRun current = requireRun();
+        int livesLeft = Math.max(0, current.livesRemaining() - 1);
+        boolean gameOver = livesLeft == 0;
+        LevelReport report = buildReport(gameSession, verdict, outcome, timeMs,
+                false, false, false, livesLeft, gameOver);
+        long runId = current.runId();
+        return saves.setLives(runId, livesLeft)
+                .thenCompose(ignored -> gameOver
+                        ? saves.markRunLost(runId)
+                        : CompletableFuture.<Void>completedFuture(null))
+                .thenApply(ignored -> {
+                    if (run != null && run.runId() == runId) {
+                        run = current.withLives(livesLeft);
+                    }
+                    attemptNo++;
+                    gameSession.report(report);
+                    return report;
                 });
     }
 
@@ -200,7 +225,7 @@ public final class RunService {
                 outcome.score(), outcome.bonus(),
                 baseScore(outcome.score(), gameSession.config().scoreMultiplier()),
                 gameSession.config().scoreTarget(), gameSession.config().scoreMultiplier(),
-                timeMs, 1, true,
+                timeMs, 1, current.livesRemaining(), false, true,
                 gameSession.config().levelNo() == LevelRules.LEVEL_COUNT,
                 current.currentLevel(), false, outcome.scoreParts());
         gameSession.report(report);
@@ -209,15 +234,16 @@ public final class RunService {
 
     private LevelReport buildReport(GameSession gameSession, Verdict verdict,
                                     LevelOutcome outcome, long timeMs, boolean runCompleted,
-                                    boolean training, boolean newRecord) {
+                                    boolean training, boolean newRecord, int livesLeft,
+                                    boolean gameOver) {
         LevelConfig config = gameSession.config();
         int nextLevel = runCompleted
                 ? LevelRules.LEVEL_COUNT
                 : Math.min(LevelRules.LEVEL_COUNT, config.levelNo() + 1);
         return new LevelReport(config.levelNo(), verdict, outcome.score(), outcome.bonus(),
                 baseScore(outcome.score(), config.scoreMultiplier()), config.scoreTarget(),
-                config.scoreMultiplier(), timeMs, gameSession.attemptNo(), training,
-                runCompleted, nextLevel, newRecord, outcome.scoreParts());
+                config.scoreMultiplier(), timeMs, gameSession.attemptNo(), livesLeft, gameOver,
+                training, runCompleted, nextLevel, newRecord, outcome.scoreParts());
     }
 
     private static long baseScore(long score, int multiplier) {
@@ -268,7 +294,8 @@ public final class RunService {
             }
             int closedLevels = results.size();
             boolean valid = closedLevels < LevelRules.LEVEL_COUNT
-                    && gameRun.currentLevel() == closedLevels + 1;
+                    && gameRun.currentLevel() == closedLevels + 1
+                    && gameRun.livesRemaining() > 0;
             return new ResumeCheck(gameRun, valid);
         }
     }

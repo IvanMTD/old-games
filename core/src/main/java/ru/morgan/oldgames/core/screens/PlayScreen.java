@@ -12,6 +12,7 @@ import ru.morgan.oldgames.core.progress.Verdict;
 import ru.morgan.oldgames.core.render.Renderer;
 import ru.morgan.oldgames.core.render.TextAlign;
 import ru.morgan.oldgames.core.render.UiRenderer;
+import ru.morgan.oldgames.core.save.GameRun;
 import ru.morgan.oldgames.core.save.SaveFailures;
 import ru.morgan.oldgames.core.screen.Screen;
 import ru.morgan.oldgames.core.ui.Rect;
@@ -48,6 +49,8 @@ public final class PlayScreen implements Screen {
     private LevelReport report;
     private long submittedTimeMs;
     private String saveError = "";
+    private String actionError = "";
+    private boolean startingAgain;
 
     private boolean overlayDirty = true;
     private float overlayWidth = -1f;
@@ -72,6 +75,8 @@ public final class PlayScreen implements Screen {
         countdown = COUNTDOWN_SECONDS;
         report = null;
         saveError = "";
+        actionError = "";
+        startingAgain = false;
         overlayDirty = true;
     }
 
@@ -86,6 +91,8 @@ public final class PlayScreen implements Screen {
         countdown = COUNTDOWN_SECONDS;
         report = null;
         saveError = "";
+        actionError = "";
+        startingAgain = false;
         overlayDirty = true;
     }
 
@@ -207,17 +214,45 @@ public final class PlayScreen implements Screen {
         countdown = COUNTDOWN_SECONDS;
         report = null;
         saveError = "";
+        actionError = "";
         overlayDirty = true;
     }
 
     private void retryAttempt() {
+        if (report == null || report.gameOver()) {
+            return;
+        }
         session = app.runs().beginLevel();
         session.start();
         state = State.COUNTDOWN;
         countdown = COUNTDOWN_SECONDS;
         report = null;
         saveError = "";
+        actionError = "";
         overlayDirty = true;
+    }
+
+    /**
+     * Жизни закончились: новое прохождение той же игры с 1-го уровня.
+     * Старое уже помечено LOST в хранилище своим submit.
+     */
+    private void startNewRun() {
+        if (report == null || !report.gameOver() || startingAgain) {
+            return;
+        }
+        String gameCode = session.game().code();
+        startingAgain = true;
+        actionError = "";
+        overlayDirty = true;
+        app.runs().start(gameCode).whenComplete((run, failure) -> app.post(() -> {
+            if (failure != null) {
+                startingAgain = false;
+                actionError = SaveFailures.message(failure);
+                overlayDirty = true;
+                return;
+            }
+            startLevel();
+        }));
     }
 
     private void goToMenu() {
@@ -350,8 +385,8 @@ public final class PlayScreen implements Screen {
                 app.theme().panelFill(), border, 2f));
 
         String title;
-        if (report.training() && report.passed()) {
-            title = format("play.result.passed", report.levelNo());
+        if (report.gameOver()) {
+            title = str("play.result.gameOver");
         } else if (report.verdict() == Verdict.PASSED) {
             title = format("play.result.passed", report.levelNo());
         } else if (report.verdict() == Verdict.MISSED_TARGET) {
@@ -405,7 +440,20 @@ public final class PlayScreen implements Screen {
         }
         addResultLine(x + padding, lineY, panelWidth - padding * 2f,
                 format("play.result.attempts", report.attempts()), 18f);
-        lineY += 30f;
+        lineY += 28f;
+        if (!report.training()) {
+            addResultLine(x + padding, lineY, panelWidth - padding * 2f,
+                    format("play.result.livesLeft", report.livesLeft(),
+                            GameRun.LIVES_PER_RUN), 18f,
+                    report.livesLeft() <= 1 ? app.theme().danger()
+                            : app.theme().textSecondary());
+            lineY += 28f;
+        }
+        if (report.gameOver()) {
+            addResultLine(x + padding, lineY, panelWidth - padding * 2f,
+                    str("play.result.gameOverHint"), 18f);
+            lineY += 28f;
+        }
         if (report.training()) {
             addResultLine(x + padding, lineY, panelWidth - padding * 2f,
                     str("play.result.training"), 16f);
@@ -414,11 +462,33 @@ public final class PlayScreen implements Screen {
         if (report.newRecord()) {
             addResultLine(x + padding, lineY, panelWidth - padding * 2f,
                     str("play.result.newRecord"), 20f);
+            lineY += 26f;
+        }
+        if (!actionError.isEmpty()) {
+            addResultLine(x + padding, lineY, panelWidth - padding * 2f, actionError, 16f,
+                    app.theme().danger());
         }
 
         String nextLabel = str("common.next");
         String repeatLabel = str("common.repeat");
         String toMenuLabel = str("common.toMenu");
+        if (report.gameOver()) {
+            String startOverLabel = str("play.startOver");
+            float buttonWidth = Math.max((panelWidth - 112f) / 2f,
+                    Math.max(UiButton.preferredWidth(ui, startOverLabel,
+                                    UiButton.DEFAULT_TEXT_SIZE),
+                            UiButton.preferredWidth(ui, toMenuLabel,
+                                    UiButton.DEFAULT_TEXT_SIZE)));
+            float buttonY = y + panelHeight - 78f;
+            float startX = x + (panelWidth - buttonWidth * 2f - 16f) / 2f;
+            UiButton startOver = new UiButton(new Rect(startX, buttonY, buttonWidth, 50f),
+                    startOverLabel, UiButton.Style.PRIMARY, this::startNewRun);
+            startOver.setEnabled(!startingAgain);
+            overlay.add(startOver);
+            overlay.add(new UiButton(new Rect(startX + buttonWidth + 16f, buttonY,
+                    buttonWidth, 50f), toMenuLabel, UiButton.Style.QUIET, this::goToMenu));
+            return;
+        }
         float buttonWidth = Math.max((panelWidth - 96f) / 3f,
                 Math.max(UiButton.preferredWidth(ui, nextLabel, UiButton.DEFAULT_TEXT_SIZE),
                         Math.max(UiButton.preferredWidth(ui, repeatLabel,
@@ -445,8 +515,13 @@ public final class PlayScreen implements Screen {
     }
 
     private void addResultLine(float x, float y, float width, String text, float size) {
+        addResultLine(x, y, width, text, size, app.theme().textSecondary());
+    }
+
+    private void addResultLine(float x, float y, float width, String text, float size,
+                               int color) {
         overlay.add(new UiLabel(new Rect(x, y, width, size + 8f), text, size,
-                app.theme().textSecondary(), TextAlign.CENTER));
+                color, TextAlign.CENTER));
     }
 
     private void drawHud(UiRenderer ui) {
@@ -478,6 +553,12 @@ public final class PlayScreen implements Screen {
                 17f, accent ? theme.textPrimary() : theme.gold(), TextAlign.CENTER);
         ui.text(Format.time(session.elapsedMillis()), width / 2f + 8f, 60f, 16f,
                 theme.textSecondary(), TextAlign.LEFT);
+
+        int lives = app.runs().activeRun()
+                .map(run -> run.livesRemaining())
+                .orElse(GameRun.LIVES_PER_RUN);
+        ui.text(format("play.lives", lives), 38f, ui.height() - 34f, 16f,
+                lives <= 1 ? theme.danger() : theme.gold(), TextAlign.LEFT);
 
         if (!app.platform().touch()) {
             ui.text(str("play.pauseHint"), width - 38f, ui.height() - 34f, 16f,

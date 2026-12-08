@@ -20,6 +20,15 @@ public interface SaveRepository extends AutoCloseable {
 
     void completeLevel(long runId, int levelNo, long score, long timeMs, int attempts);
 
+    /**
+     * Записывает остаток жизней после неудачной попытки. Значение абсолютное,
+     * поэтому повтор после сбоя записи идемпотентен.
+     */
+    void setLives(long runId, int lives);
+
+    /** Помечает прохождение проигранным: жизни закончились. */
+    void markRunLost(long runId);
+
     Optional<GameRun> findRun(long runId);
 
     List<LevelResult> findResults(long runId);

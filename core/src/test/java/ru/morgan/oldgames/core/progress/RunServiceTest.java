@@ -91,6 +91,84 @@ class RunServiceTest {
     }
 
     @Test
+    void failedAttemptSpendsOneLife() {
+        runs.start("TEST").join();
+        LevelReport failed = playAndSubmit(10L, false);
+        assertEquals(2, failed.livesLeft());
+        assertFalse(failed.gameOver());
+        assertEquals(2, repository.findRun(reportLevelRunId()).orElseThrow().livesRemaining());
+    }
+
+    @Test
+    void missedTargetAlsoSpendsLife() {
+        runs.start("TEST").join();
+        LevelReport missed = playAndSubmit(50L, true);
+        assertEquals(Verdict.MISSED_TARGET, missed.verdict());
+        assertEquals(2, missed.livesLeft());
+        assertEquals(2, repository.findRun(reportLevelRunId()).orElseThrow().livesRemaining());
+    }
+
+    @Test
+    void passedLevelKeepsLives() {
+        runs.start("TEST").join();
+        LevelReport report = playAndSubmit(100L, true);
+        assertEquals(GameRun.LIVES_PER_RUN, report.livesLeft());
+        assertFalse(report.gameOver());
+        assertEquals(GameRun.LIVES_PER_RUN,
+                repository.findRun(reportLevelRunId()).orElseThrow().livesRemaining());
+    }
+
+    @Test
+    void thirdFailureEndsRunAsLost() {
+        runs.start("TEST").join();
+        LevelReport last = null;
+        for (int attempt = 0; attempt < GameRun.LIVES_PER_RUN; attempt++) {
+            last = playAndSubmit(10L, false);
+        }
+        assertTrue(last != null);
+        assertEquals(0, last.livesLeft());
+        assertTrue(last.gameOver());
+        assertEquals(RunStatus.LOST,
+                repository.findRun(reportLevelRunId()).orElseThrow().status());
+        assertThrows(IllegalStateException.class, () -> runs.beginLevel());
+    }
+
+    @Test
+    void resumeRestoresRemainingLives() {
+        runs.start("TEST").join();
+        playAndSubmit(10L, false);
+        playAndSubmit(10L, false);
+        long runId = reportLevelRunId();
+        runs.clearActive();
+
+        ActiveRun restored = runs.resume(runId).join();
+        assertEquals(1, restored.livesRemaining());
+        LevelReport last = playAndSubmit(10L, false);
+        assertTrue(last.gameOver());
+        assertEquals(RunStatus.LOST,
+                repository.findRun(runId).orElseThrow().status());
+    }
+
+    @Test
+    void manualRestartDoesNotSpendLife() {
+        runs.start("TEST").join();
+        runs.restartLevel();
+        assertEquals(GameRun.LIVES_PER_RUN,
+                runs.activeRun().orElseThrow().livesRemaining());
+    }
+
+    @Test
+    void newRunAfterGameOverStartsFromFirstLevel() {
+        runs.start("TEST").join();
+        for (int attempt = 0; attempt < GameRun.LIVES_PER_RUN; attempt++) {
+            playAndSubmit(10L, false);
+        }
+        ActiveRun fresh = runs.start("TEST").join();
+        assertEquals(1, fresh.currentLevel());
+        assertEquals(GameRun.LIVES_PER_RUN, fresh.livesRemaining());
+    }
+
+    @Test
     void trainingReplayDoesNotTouchDatabase() {
         runs.start("TEST").join();
         playAndSubmit(100L, true);
@@ -291,7 +369,7 @@ class RunServiceTest {
             }
             Instant now = Instant.now();
             GameRun run = new GameRun(nextRunId++, profileId, gameCode, RunStatus.IN_PROGRESS,
-                    1, 0L, 0L, seed, now, now, null);
+                    1, GameRun.LIVES_PER_RUN, 0L, 0L, seed, now, now, null);
             runs.put(run.id(), run);
             results.put(run.id(), new ArrayList<>());
             return run;
@@ -311,11 +389,32 @@ class RunServiceTest {
             boolean completed = levelNo == LevelRules.LEVEL_COUNT;
             GameRun updated = new GameRun(run.id(), run.profileId(), run.gameCode(),
                     completed ? RunStatus.COMPLETED : run.status(), nextLevel,
-                    run.totalScore() + score, run.totalTimeMs() + timeMs, run.seed(),
+                    run.livesRemaining(), run.totalScore() + score,
+                    run.totalTimeMs() + timeMs, run.seed(),
                     run.startedAt(), Instant.now(), completed ? Instant.now() : null);
             runs.put(runId, updated);
             if (completed) {
                 upsertHighScore(updated);
+            }
+        }
+
+        @Override
+        public void setLives(long runId, int lives) {
+            GameRun run = require(runId);
+            runs.put(runId, new GameRun(run.id(), run.profileId(), run.gameCode(),
+                    run.status(), run.currentLevel(), lives, run.totalScore(),
+                    run.totalTimeMs(), run.seed(), run.startedAt(), run.updatedAt(),
+                    run.finishedAt()));
+        }
+
+        @Override
+        public void markRunLost(long runId) {
+            GameRun run = require(runId);
+            if (run.status() == RunStatus.IN_PROGRESS) {
+                runs.put(runId, new GameRun(run.id(), run.profileId(), run.gameCode(),
+                        RunStatus.LOST, run.currentLevel(), run.livesRemaining(),
+                        run.totalScore(), run.totalTimeMs(), run.seed(), run.startedAt(),
+                        Instant.now(), Instant.now()));
             }
         }
 
@@ -416,8 +515,8 @@ class RunServiceTest {
         void forceLevel(long runId, int level) {
             GameRun run = require(runId);
             runs.put(runId, new GameRun(run.id(), run.profileId(), run.gameCode(), run.status(),
-                    level, run.totalScore(), run.totalTimeMs(), run.seed(), run.startedAt(),
-                    run.updatedAt(), run.finishedAt()));
+                    level, run.livesRemaining(), run.totalScore(), run.totalTimeMs(),
+                    run.seed(), run.startedAt(), run.updatedAt(), run.finishedAt()));
         }
 
         private GameRun require(long runId) {
@@ -430,8 +529,9 @@ class RunServiceTest {
 
         private static GameRun abandoned(GameRun run) {
             return new GameRun(run.id(), run.profileId(), run.gameCode(), RunStatus.ABANDONED,
-                    run.currentLevel(), run.totalScore(), run.totalTimeMs(), run.seed(),
-                    run.startedAt(), Instant.now(), run.finishedAt());
+                    run.currentLevel(), run.livesRemaining(), run.totalScore(),
+                    run.totalTimeMs(), run.seed(), run.startedAt(), Instant.now(),
+                    run.finishedAt());
         }
     }
 }

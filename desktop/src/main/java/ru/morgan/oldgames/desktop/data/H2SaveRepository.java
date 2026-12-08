@@ -42,12 +42,13 @@ import ru.morgan.oldgames.core.save.SaveRepository;
  */
 public final class H2SaveRepository implements SaveRepository {
 
-    public static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 2;
 
     private static final Logger LOG = Logger.getLogger(H2SaveRepository.class.getName());
 
     private static final String RUN_COLUMNS = "id, profile_id, game_code, status, current_level,"
-            + " total_score, total_time_ms, seed, started_at, updated_at, finished_at";
+            + " lives_remaining, total_score, total_time_ms, seed, started_at, updated_at,"
+            + " finished_at";
 
     private final Connection connection;
 
@@ -107,7 +108,11 @@ public final class H2SaveRepository implements SaveRepository {
                     + ", поддерживается " + SCHEMA_VERSION + ". Обновите игру.");
         }
         if (current == 0) {
-            applyMigration("/migration/V1__init.sql");
+            applyMigration("/migration/V1__init.sql", 1);
+            current = 1;
+        }
+        if (current == 1) {
+            applyMigration("/migration/V2__lives.sql", 2);
         }
     }
 
@@ -121,7 +126,7 @@ public final class H2SaveRepository implements SaveRepository {
         }
     }
 
-    private void applyMigration(String resource) {
+    private void applyMigration(String resource, int expectedVersion) {
         String script = readResource(resource);
         try (Reader reader = new StringReader(script)) {
             RunScript.execute(connection, reader);
@@ -131,8 +136,9 @@ public final class H2SaveRepository implements SaveRepository {
             throw new SaveException("Не удалось прочитать миграцию " + resource, ex);
         }
         int version = currentVersion();
-        if (version != SCHEMA_VERSION) {
-            throw new SaveException("Миграция не применилась: версия схемы " + version);
+        if (version != expectedVersion) {
+            throw new SaveException("Миграция " + resource + " не применилась: версия схемы "
+                    + version + " вместо " + expectedVersion);
         }
     }
 
@@ -234,12 +240,13 @@ public final class H2SaveRepository implements SaveRepository {
             long id;
             try (PreparedStatement insert = connection.prepareStatement(
                     "INSERT INTO game_run (profile_id, game_code, status, current_level,"
-                            + " total_score, total_time_ms, seed)"
-                            + " VALUES (?, ?, 'IN_PROGRESS', 1, 0, 0, ?)",
+                            + " lives_remaining, total_score, total_time_ms, seed)"
+                            + " VALUES (?, ?, 'IN_PROGRESS', 1, ?, 0, 0, ?)",
                     Statement.RETURN_GENERATED_KEYS)) {
                 insert.setLong(1, profileId);
                 insert.setString(2, gameCode);
-                insert.setLong(3, seed);
+                insert.setInt(3, GameRun.LIVES_PER_RUN);
+                insert.setLong(4, seed);
                 insert.executeUpdate();
                 try (ResultSet keys = insert.getGeneratedKeys()) {
                     if (!keys.next()) {
@@ -318,6 +325,37 @@ public final class H2SaveRepository implements SaveRepository {
             }
             return null;
         });
+    }
+
+    @Override
+    public void setLives(long runId, int lives) {
+        if (lives < 0) {
+            throw new IllegalArgumentException("Число жизней не может быть отрицательным");
+        }
+        try (PreparedStatement statement = connection.prepareStatement(
+                "UPDATE game_run SET lives_remaining = ?, updated_at = CURRENT_TIMESTAMP"
+                        + " WHERE id = ?")) {
+            statement.setInt(1, lives);
+            statement.setLong(2, runId);
+            if (statement.executeUpdate() != 1) {
+                throw new SaveException("Прохождение не найдено: " + runId);
+            }
+        } catch (SQLException ex) {
+            throw new SaveException("Не удалось записать остаток жизней", ex);
+        }
+    }
+
+    @Override
+    public void markRunLost(long runId) {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "UPDATE game_run SET status = 'LOST', updated_at = CURRENT_TIMESTAMP,"
+                        + " finished_at = COALESCE(finished_at, CURRENT_TIMESTAMP)"
+                        + " WHERE id = ? AND status = 'IN_PROGRESS'")) {
+            statement.setLong(1, runId);
+            statement.executeUpdate();
+        } catch (SQLException ex) {
+            throw new SaveException("Не удалось пометить прохождение проигранным", ex);
+        }
     }
 
     private void upsertHighScore(long profileId, String gameCode, long runId) throws SQLException {
@@ -591,9 +629,9 @@ public final class H2SaveRepository implements SaveRepository {
     private static GameRun run(ResultSet resultSet) throws SQLException {
         return new GameRun(resultSet.getLong(1), resultSet.getLong(2), resultSet.getString(3),
                 RunStatus.valueOf(resultSet.getString(4)), resultSet.getInt(5),
-                resultSet.getLong(6), resultSet.getLong(7), resultSet.getLong(8),
-                instant(resultSet, 9), instant(resultSet, 10),
-                nullableInstant(resultSet, 11));
+                resultSet.getInt(6), resultSet.getLong(7), resultSet.getLong(8),
+                resultSet.getLong(9), instant(resultSet, 10), instant(resultSet, 11),
+                nullableInstant(resultSet, 12));
     }
 
     private static Instant instant(ResultSet resultSet, int column) throws SQLException {

@@ -44,6 +44,7 @@ erDiagram
         varchar game_code FK
         varchar status
         int current_level
+        int lives_remaining
         bigint total_score
         bigint total_time_ms
         bigint seed
@@ -93,9 +94,13 @@ erDiagram
 
 Одно прохождение игры. Инварианты:
 
-- `status ∈ {IN_PROGRESS, COMPLETED, ABANDONED}`;
+- `status ∈ {IN_PROGRESS, COMPLETED, ABANDONED, LOST}`; `LOST` — жизни
+  закончились, прохождение проиграно и не предлагается в «Продолжить»;
 - `current_level` — уровень, который проходится сейчас: для активного
   прохождения — следующий незакрытый (1…10), после прохождения 10-го остаётся 10;
+- `lives_remaining` — остаток жизней (0…3, старт — 3). Списывается на неудачной
+  попытке (поражение или недобор порога) и только она; успешный уровень жизни не
+  тратит. Число абсолютное, поэтому повтор записи после сбоя безопасен;
 - `total_score` и `total_time_ms` — сумма по `level_result` (только по успешным
   уровням);
 - `seed` — seed прохождения; seed уровня вычисляется как `mix(seed, level_no)`,
@@ -132,6 +137,8 @@ erDiagram
 
 Применённые миграции. Миграции идемпотентны (`IF NOT EXISTS`, `MERGE`), потому что
 DDL в H2 может коммититься неявно; перед миграцией делается резервная копия файла.
+Версия 2 ([V2__lives.sql](../db/migration/V2__lives.sql)) добавляет
+`lives_remaining` и значение `LOST`; старые прохождения получают 3 жизни.
 
 ## 4. H2: файловый режим
 
@@ -213,6 +220,16 @@ UPDATE game_run
 Если повтор после сбоя получает нарушение уникальности, чекпойнт считается уже
 сохранённым.
 
+Неудачная попытка пишется отдельно и тоже идемпотентно — абсолютным остатком:
+
+```sql
+UPDATE game_run SET lives_remaining = ?, updated_at = CURRENT_TIMESTAMP
+ WHERE id = ?;
+```
+
+При `lives_remaining = 0` в той же операции прохождение получает
+`status = 'LOST'`, `finished_at = CURRENT_TIMESTAMP`.
+
 ### 5.3. Список незаконченных
 
 ```sql
@@ -266,6 +283,8 @@ public interface SaveRepository extends AutoCloseable {
     List<GameRun> findInProgressRuns(long profileId);
     GameRun startRun(long profileId, String gameCode, long seed);
     void completeLevel(long runId, int levelNo, long score, long timeMs, int attempts);
+    void setLives(long runId, int lives);
+    void markRunLost(long runId);
     Optional<GameRun> findRun(long runId);
     List<LevelResult> findResults(long runId);
     List<HighScore> findHighScores(long profileId);
