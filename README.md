@@ -70,6 +70,21 @@ Gradle-проект так и не был подключён. В репозит�
 .\gradlew.bat :desktop:run --args="--screenshot docs/screenshots/m1"
 ```
 
+### Установщик для Windows
+
+`setup.exe` для передачи другу собирается одной командой (нужны JDK 17+ и
+[Inno Setup 6](https://jrsoftware.org/isinfo.php)):
+
+```powershell
+powershell -File .\installer\build-installer.ps1
+# build\installer\setup\OldGamesSetup-0.1.0-alpha.exe (~44 МБ)
+```
+
+Внутри — игра, ассеты и встроенная Java: на компьютере друга JDK не нужен.
+Мастер показывает описание и статус АЛЬФА, даёт выбрать папку, показывает
+прогресс и создаёт ярлык на рабочем столе. Подробности и проверка —
+[installer/README.md](installer/README.md).
+
 ## Скриншоты M1
 
 | Меню | Выбор игры | Игра |
@@ -150,6 +165,7 @@ docs/        # проектные документы M0 и спецификац�
 | [docs/08-m1-implementation.md](docs/08-m1-implementation.md) | Что реализовано в M1, отклонения от проекта, кодировки, проверки |
 | [docs/games/PONG.md](docs/games/PONG.md) | Управление, параметры 10 уровней, цена гола, замеры времени и ограничения M1 |
 | [docs/09-world-scale.md](docs/09-world-scale.md) | Масштаб мира и пропорции: гном 1,5 м, кирпич, доски, свечи, знамёна, период текстур |
+| [installer/README.md](installer/README.md) | Сборка `setup.exe`: встроенная Java, мастер, ярлык, проверка установки |
 | [db/migration/V1__init.sql](db/migration/V1__init.sql) | DDL начальной схемы H2 (проверен на H2 2.3.232) |
 
 ## Платформы и стек
