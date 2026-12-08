@@ -67,6 +67,7 @@
 | Ассет | Файлы | Источник |
 |---|---|---|
 | Каменная кладка (PBR) | `assets/textures/stone/{albedo,normal,roughness,height}.jpg` | [Castle Brick 02 White](https://polyhaven.com/a/castle_brick_02_white) |
+| Штукатурка (PBR + AO) | `assets/textures/plaster/{albedo,normal,roughness,height,ao}.jpg` | [Plastered Wall 04](https://polyhaven.com/a/plastered_wall_04) |
 | Каменный пол (PBR) | `assets/textures/floor/*.jpg` | [Cobblestone Floor 08](https://polyhaven.com/a/cobblestone_floor_08) |
 | Доски (PBR) | `assets/textures/wood/*.jpg` | [Wood Planks](https://polyhaven.com/a/wood_planks) |
 | Металл (PBR) | `assets/textures/metal/*.jpg` | [Metal Plate](https://polyhaven.com/a/metal_plate) |
@@ -96,9 +97,11 @@
 Период трипланарных UV для этих PBR-наборов не подбирается на глаз: он
 считается от физического размера детали по конвенции
 [09-world-scale.md](09-world-scale.md) — кирпич 0,30 × 0,15 м, камень пола
-0,26 м, доска 0,23 м. Ткань, пламя, свечение, эмблема и атлас шрифта —
-процедурные (Java2D в `desktop/gl/Textures.java` и `FontAtlas.java`), в
-`assets/textures` их нет.
+0,26 м, доска 0,23 м. Ткань, пламя, свечение, эмблема, маска облупившейся
+штукатурки и атлас шрифта — процедурные (Java2D в
+`desktop/gl/Textures.java` и `FontAtlas.java`), в `assets/textures` их нет.
+Кирпич под штукатуркой берётся из того же набора `stone`: сколы совпадают по
+размеру с кладкой стен, а не живут в своей шкале.
 
 
 ## 3. Рекомендуемый стартовый набор

@@ -10,6 +10,15 @@
       "license": "CC0-1.0"
     },
     {
+      "id": "texture.plaster",
+      "type": "texture",
+      "path": "textures/plaster",
+      "maps": ["albedo.jpg", "normal.jpg", "roughness.jpg", "height.jpg", "ao.jpg"],
+      "source": "https://polyhaven.com/a/plastered_wall_04",
+      "author": "Poly Haven",
+      "license": "CC0-1.0"
+    },
+    {
       "id": "texture.floor",
       "type": "texture",
       "path": "textures/floor",

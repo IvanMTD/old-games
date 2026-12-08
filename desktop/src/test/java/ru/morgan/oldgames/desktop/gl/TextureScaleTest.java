@@ -44,6 +44,13 @@ class TextureScaleTest {
     }
 
     @Test
+    void plasterExposesTheSameBrickAsStone() {
+        // Обнажившийся под штукатуркой кирпич обязан совпадать с кладкой стен.
+        assertEquals(GlRenderer.textureScale(Material.STONE),
+                GlRenderer.textureScale(Material.PLASTER), 1e-6f);
+    }
+
+    @Test
     void smoothMaterialHasNoTexturePeriod() {
         assertEquals(0f, GlRenderer.textureScale(Material.NONE), 1e-6f);
     }
