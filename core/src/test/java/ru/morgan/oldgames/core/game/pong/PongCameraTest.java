@@ -11,14 +11,14 @@ class PongCameraTest {
     private static final float STEP = 1f / 60f;
 
     @Test
-    void cameraTurnsTowardsTheBallSide() {
+    void cameraTurnsAwayFromTheBallSide() {
         PongCamera camera = new PongCamera();
         for (int frame = 0; frame < 120; frame++) {
             camera.update(PongArena.HALF_LENGTH, STEP);
         }
-        assertTrue(camera.yaw() > PongCamera.MAX_YAW * 0.9f,
-                "камера должна дойти до края дуги");
-        assertTrue(camera.yaw() <= PongCamera.MAX_YAW + 0.001f,
+        assertTrue(camera.yaw() < -PongCamera.MAX_YAW * 0.9f,
+                "камера должна уйти в противоположную от мяча сторону");
+        assertTrue(camera.yaw() >= -PongCamera.MAX_YAW - 0.001f,
                 "поворот не должен превышать максимум");
         assertTrue(camera.lift() > 0f, "на краю дуги камера чуть поднимается");
     }
@@ -27,13 +27,13 @@ class PongCameraTest {
     void cameraLagsBehindTheBall() {
         PongCamera camera = new PongCamera();
         camera.update(PongArena.HALF_LENGTH, STEP);
-        assertTrue(camera.yaw() > 0f, "камера уже начала поворот");
-        assertTrue(camera.yaw() < PongCamera.MAX_YAW * 0.2f,
+        assertTrue(camera.yaw() < 0f, "камера уже начала поворот");
+        assertTrue(camera.yaw() > -PongCamera.MAX_YAW * 0.2f,
                 "за один кадр камера не прыгает в край — она догоняет");
     }
 
     @Test
-    void cameraCrossesToThePlayersSide() {
+    void cameraCrossesToTheOppositeSide() {
         PongCamera camera = new PongCamera();
         for (int frame = 0; frame < 120; frame++) {
             camera.update(PongArena.HALF_LENGTH, STEP);
@@ -41,8 +41,8 @@ class PongCameraTest {
         for (int frame = 0; frame < 240; frame++) {
             camera.update(-PongArena.HALF_LENGTH, STEP);
         }
-        assertTrue(camera.yaw() < -PongCamera.MAX_YAW * 0.9f,
-                "когда мяч у игрока, камера поворачивает к нему");
+        assertTrue(camera.yaw() > PongCamera.MAX_YAW * 0.9f,
+                "когда мяч у игрока, камера уходит на сторону соперника");
     }
 
     @Test
