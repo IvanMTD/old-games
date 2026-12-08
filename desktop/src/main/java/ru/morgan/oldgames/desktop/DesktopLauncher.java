@@ -288,6 +288,7 @@ public final class DesktopLauncher {
             capture(window, outputDir.resolve("07c-new-run.png"));
 
             captureSummary(app, renderer, manualClock, window, repository, profile, outputDir);
+            captureResetCounter(app, renderer, window, manualClock, repository, profile, outputDir);
         } catch (RuntimeException ex) {
             LOG.log(Level.SEVERE, "Не удалось снять скриншоты", ex);
             throw ex;
@@ -349,6 +350,35 @@ public final class DesktopLauncher {
         app.screens().reset(new SummaryScreen(app, true));
         pump(app, renderer, clock, 8);
         capture(window, outputDir.resolve("08-summary.png"));
+    }
+
+    /**
+     * Сброс прогресса и счётчик «Продолжить (N)». Сценарий повторяет путь
+     * игрока: меню с одним незаконченным прохождением → настройки → сброс →
+     * назад в меню. Сброс идёт через те же сервисы, что и кнопка «Сбросить».
+     */
+    private static void captureResetCounter(App app, GlRenderer renderer, DesktopWindow window,
+                                            ManualClock clock, H2SaveRepository repository,
+                                            Profile profile, Path outputDir) {
+        repository.resetProgress(profile.id());
+        repository.startRun(profile.id(), "PONG", 777L);
+        app.runs().clearActive();
+        app.screens().reset(new MainMenuScreen(app));
+        pump(app, renderer, clock, 8);
+        capture(window, outputDir.resolve("09a-menu-with-progress.png"));
+
+        app.screens().push(new SettingsScreen(app));
+        pump(app, renderer, clock, 4);
+        app.runs().clearActive();
+        app.saves().resetProgress(profile.id()).join();
+        capture(window, outputDir.resolve("09b-settings-reset-done.png"));
+        app.screens().pop();
+        pump(app, renderer, clock, 8);
+        capture(window, outputDir.resolve("09c-menu-after-reset.png"));
+
+        app.screens().push(new ContinueScreen(app));
+        pump(app, renderer, clock, 8);
+        capture(window, outputDir.resolve("09d-continue-after-reset.png"));
     }
 
     /**

@@ -27,8 +27,15 @@ public final class ScreenManager {
     }
 
     public void pop() {
-        if (!stack.isEmpty()) {
-            stack.pop().onExit();
+        if (stack.isEmpty()) {
+            return;
+        }
+        stack.pop().onExit();
+        Screen revealed = stack.peek();
+        if (revealed != null) {
+            // Возвращённый экран снова оказался на вершине: данные могли
+            // измениться, пока он был закрыт (например, сброс прогресса).
+            revealed.onShow();
         }
     }
 
