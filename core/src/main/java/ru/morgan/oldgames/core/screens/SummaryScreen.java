@@ -77,14 +77,16 @@ public final class SummaryScreen extends UiScreen {
         String gameTitle = str("game." + summary.run().gameCode() + ".title");
         label(new Rect(0f, 78f, width, 32f), gameTitle, 24f,
                 app.theme().gold(), TextAlign.CENTER);
+        label(new Rect(0f, 110f, width, 28f), str("summary.completed"), 20f,
+                app.theme().success(), TextAlign.CENTER);
         if (newRecord) {
-            label(new Rect(0f, 112f, width, 28f), str("summary.newRecord"), 20f,
+            label(new Rect(0f, 138f, width, 28f), str("summary.newRecord"), 20f,
                     app.theme().success(), TextAlign.CENTER);
         }
 
         float panelWidth = Math.min(820f, width * 0.82f);
         float margin = (width - panelWidth) / 2f;
-        float y = 150f;
+        float y = 170f;
         panel(new Rect(margin, y, panelWidth, 40f), app.theme().panelFill(),
                 app.theme().gold(), 1.5f);
         label(new Rect(margin + 16f, y + 8f, panelWidth * 0.16f, 24f),
@@ -126,15 +128,18 @@ public final class SummaryScreen extends UiScreen {
                 app.theme().textSecondary(), TextAlign.RIGHT);
 
         String againLabel = str("summary.again");
+        String otherLabel = str("summary.otherGame");
         String toMenuLabel = str("common.toMenu");
-        float buttonWidth = uniformButtonWidth(220f, againLabel, toMenuLabel);
+        float buttonWidth = uniformButtonWidth(190f, againLabel, otherLabel, toMenuLabel);
         float buttonY = height - 76f;
-        UiButton again = button(new Rect(width / 2f - buttonWidth - 10f, buttonY,
-                buttonWidth, 52f), againLabel, UiButton.Style.PRIMARY,
-                this::startAgain);
+        float startX = width / 2f - buttonWidth * 1.5f - 10f;
+        UiButton again = button(new Rect(startX, buttonY, buttonWidth, 52f),
+                againLabel, UiButton.Style.PRIMARY, this::startAgain);
         again.setEnabled(!startingAgain);
-        button(new Rect(width / 2f + 10f, buttonY, buttonWidth, 52f),
-                toMenuLabel, UiButton.Style.SECONDARY, this::goToMenu);
+        button(new Rect(startX + buttonWidth + 10f, buttonY, buttonWidth, 52f),
+                otherLabel, UiButton.Style.SECONDARY, this::chooseGame);
+        button(new Rect(startX + buttonWidth * 2f + 20f, buttonY, buttonWidth, 52f),
+                toMenuLabel, UiButton.Style.QUIET, this::goToMenu);
     }
 
     private void startAgain() {
@@ -152,6 +157,13 @@ public final class SummaryScreen extends UiScreen {
             }
             app.screens().replace(new PlayScreen(app));
         }));
+    }
+
+    /** Выбор следующей игры: прохождение закрыто, стек — меню → выбор игры. */
+    private void chooseGame() {
+        app.runs().clearActive();
+        app.screens().reset(new MainMenuScreen(app));
+        app.screens().push(new GameSelectScreen(app));
     }
 
     private void goToMenu() {

@@ -8,7 +8,9 @@ import java.util.List;
  * {@code bonus} — начисленный игрой бонус за победу в тех же очках, что и
  * {@code score} (уже входит в него; {@code 0}, если бонуса нет).
  * {@code scoreParts} — расшифровка счёта по факторам от игры; пустой список,
- * если игра её не даёт.
+ * если игра её не даёт. {@code livesLeft} — остаток жизней прохождения после
+ * попытки, {@code gameOver} — жизни закончились и прохождение проиграно
+ * (тогда {@code livesLeft == 0}).
  */
 public record LevelReport(int levelNo,
                           Verdict verdict,
@@ -19,6 +21,8 @@ public record LevelReport(int levelNo,
                           int multiplier,
                           long timeMs,
                           int attempts,
+                          int livesLeft,
+                          boolean gameOver,
                           boolean training,
                           boolean runCompleted,
                           int nextLevel,

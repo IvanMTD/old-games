@@ -4,5 +4,8 @@ package ru.morgan.oldgames.core.save;
 public enum RunStatus {
     IN_PROGRESS,
     COMPLETED,
-    ABANDONED
+    /** Игрок сам бросил прохождение (начал новое или удалил). */
+    ABANDONED,
+    /** Жизни закончились: прохождение проиграно, начинать нужно с 1-го уровня. */
+    LOST
 }

@@ -63,6 +63,20 @@ public final class SaveService implements AutoCloseable {
         });
     }
 
+    public CompletableFuture<Void> setLives(long runId, int lives) {
+        return supply(() -> {
+            repository.setLives(runId, lives);
+            return null;
+        });
+    }
+
+    public CompletableFuture<Void> markRunLost(long runId) {
+        return supply(() -> {
+            repository.markRunLost(runId);
+            return null;
+        });
+    }
+
     public CompletableFuture<Optional<GameRun>> findRun(long runId) {
         return supply(() -> repository.findRun(runId));
     }

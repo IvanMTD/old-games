@@ -1,14 +1,19 @@
 package ru.morgan.oldgames.desktop.data;
 
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.h2.tools.RunScript;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,6 +75,68 @@ class H2SaveRepositoryTest {
         assertEquals(RunStatus.IN_PROGRESS, active.status());
         assertEquals(1, active.currentLevel());
         assertEquals(1, repository.findInProgressRuns(profileId).size());
+    }
+
+    @Test
+    void newRunStartsWithFullLives() {
+        long profileId = repository.loadOrCreateProfile().id();
+        GameRun run = repository.startRun(profileId, "PONG", 3L);
+
+        assertEquals(GameRun.LIVES_PER_RUN, run.livesRemaining());
+        assertEquals(GameRun.LIVES_PER_RUN,
+                repository.findRun(run.id()).orElseThrow().livesRemaining());
+    }
+
+    @Test
+    void livesUpdateIsIdempotent() {
+        long profileId = repository.loadOrCreateProfile().id();
+        GameRun run = repository.startRun(profileId, "PONG", 3L);
+
+        repository.setLives(run.id(), 2);
+        repository.setLives(run.id(), 2);
+
+        assertEquals(2, repository.findRun(run.id()).orElseThrow().livesRemaining());
+    }
+
+    @Test
+    void gameOverMarksRunLostAndHidesItFromContinue() {
+        long profileId = repository.loadOrCreateProfile().id();
+        GameRun run = repository.startRun(profileId, "PONG", 3L);
+
+        repository.setLives(run.id(), 0);
+        repository.markRunLost(run.id());
+
+        GameRun lost = repository.findRun(run.id()).orElseThrow();
+        assertEquals(RunStatus.LOST, lost.status());
+        assertNotNull(lost.finishedAt());
+        assertEquals(0, lost.livesRemaining());
+        assertTrue(repository.findInProgressRuns(profileId).isEmpty());
+    }
+
+    @Test
+    void migrationFromV1KeepsRunsAndAddsThreeLives() throws Exception {
+        String legacyName = "oldgames_v1_" + UUID.randomUUID().toString().replace("-", "");
+        try (Connection connection = DriverManager.getConnection(
+                "jdbc:h2:mem:" + legacyName + ";DB_CLOSE_DELAY=-1", "sa", "");
+             InputStream stream = H2SaveRepository.class
+                     .getResourceAsStream("/migration/V1__init.sql")) {
+            assertNotNull(stream);
+            RunScript.execute(connection, new InputStreamReader(stream, StandardCharsets.UTF_8));
+            try (Statement statement = connection.createStatement()) {
+                statement.executeUpdate(
+                        "INSERT INTO profile (display_name) VALUES ('Игрок')");
+                statement.executeUpdate(
+                        "INSERT INTO game_run (profile_id, game_code, status, current_level,"
+                                + " total_score, total_time_ms, seed)"
+                                + " VALUES (1, 'PONG', 'IN_PROGRESS', 1, 0, 0, 7)");
+            }
+        }
+
+        try (H2SaveRepository migrated = H2SaveRepository.openMemory(legacyName)) {
+            GameRun run = migrated.findRun(1L).orElseThrow();
+            assertEquals(RunStatus.IN_PROGRESS, run.status());
+            assertEquals(GameRun.LIVES_PER_RUN, run.livesRemaining());
+        }
     }
 
     @Test

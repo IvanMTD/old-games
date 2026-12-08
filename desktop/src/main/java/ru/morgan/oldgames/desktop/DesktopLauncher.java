@@ -34,6 +34,7 @@ import ru.morgan.oldgames.core.screens.MainMenuScreen;
 import ru.morgan.oldgames.core.screens.PlayScreen;
 import ru.morgan.oldgames.core.screens.RecordsScreen;
 import ru.morgan.oldgames.core.screens.SettingsScreen;
+import ru.morgan.oldgames.core.screens.SummaryScreen;
 import ru.morgan.oldgames.desktop.data.H2SaveRepository;
 import ru.morgan.oldgames.desktop.gl.GlRenderer;
 
@@ -271,6 +272,22 @@ public final class DesktopLauncher {
             app.screens().replace(new PlayScreen(app));
             pump(app, renderer, manualClock, 4800);
             capture(window, outputDir.resolve("07-result.png"));
+
+            // Жизни: пассивный игрок проигрывает матч, «Повторить» тратит
+            // следующую жизнь. Первый результат уже снят выше (жизней 2),
+            // после двух повторов остаток 0 — экран «Жизни закончились».
+            confirmFirstOverlayButton(app, renderer, manualClock);
+            pump(app, renderer, manualClock, 5000);
+            confirmFirstOverlayButton(app, renderer, manualClock);
+            pump(app, renderer, manualClock, 5000);
+            capture(window, outputDir.resolve("07b-game-over.png"));
+
+            // «Начать с 1 уровня»: новое прохождение, полный запас жизней.
+            confirmFirstOverlayButton(app, renderer, manualClock);
+            pump(app, renderer, manualClock, 20);
+            capture(window, outputDir.resolve("07c-new-run.png"));
+
+            captureSummary(app, renderer, manualClock, window, repository, profile, outputDir);
         } catch (RuntimeException ex) {
             LOG.log(Level.SEVERE, "Не удалось снять скриншоты", ex);
             throw ex;
@@ -289,6 +306,49 @@ public final class DesktopLauncher {
                 window.close();
             }
         }
+    }
+
+    /**
+     * Ставит фокус на первую кнопку оверлея и нажимает её: так сценарий
+     * проходит по кнопкам результата без мыши.
+     */
+    private static void confirmFirstOverlayButton(App app, GlRenderer renderer,
+                                                  ManualClock clock) {
+        press(app, renderer, clock, new InputState(0f, 0f, 0.5f, 0.5f,
+                false, false, false, Set.of(Action.MOVE_DOWN), Set.of()));
+        press(app, renderer, clock, new InputState(0f, 0f, 0.5f, 0.5f,
+                true, false, false, Set.of(), Set.of()));
+    }
+
+    private static void press(App app, GlRenderer renderer, ManualClock clock,
+                              InputState input) {
+        FixedStep fixedStep = new FixedStep();
+        UiRenderer ui = renderer.ui();
+        renderer.refreshViewport();
+        clock.advance(1d / 60d);
+        app.tick();
+        fixedStep.advance(1d / 60d, step -> app.screens().update(step, input, ui));
+        app.screens().render(renderer, 0.5d);
+        app.runPosted();
+    }
+
+    /**
+     * Итоги после 10-го уровня: прохождение дозаполняется в хранилище, чтобы
+     * таблица уровней и новый рекорд были настоящими, а не нарисованными.
+     */
+    private static void captureSummary(App app, GlRenderer renderer, ManualClock clock,
+                                       DesktopWindow window, H2SaveRepository repository,
+                                       Profile profile, Path outputDir) {
+        app.runs().clearActive();
+        GameRun run = repository.startRun(profile.id(), "PONG", 2024L);
+        app.runs().resume(run.id()).join();
+        for (int level = 1; level <= LevelRules.LEVEL_COUNT; level++) {
+            repository.completeLevel(run.id(), level,
+                    LevelRules.target(level) + 1_000L, 42_000L, 1);
+        }
+        app.screens().reset(new SummaryScreen(app, true));
+        pump(app, renderer, clock, 8);
+        capture(window, outputDir.resolve("08-summary.png"));
     }
 
     /**
