@@ -31,6 +31,10 @@ final class PongGnome {
     private static final float SHIELD_ARM_REACH = 1.20f;
     private static final float NEAR_SIDE_OFFSET = 1.30f;
     private static final float SHIELD_DEPTH = 0.20f;
+    /** Замах супер-удара: щит уходит к груди и раскрывается на выпаде. */
+    private static final float CHARGE_PULL = 0.55f;
+    private static final float SUPER_THRUST = 0.48f;
+    private static final float SUPER_ARM_EXTRA = 0.30f;
 
     private static final float[] SKIN = {0.82f, 0.58f, 0.42f};
     private static final float[] NOSE = {0.90f, 0.53f, 0.38f};
@@ -53,9 +57,13 @@ final class PongGnome {
     /**
      * Поза скелетной модели: основной клип, перекрывающий клип и их веса.
      * {@code blend} — вес {@code blendClip}; 0 — только основной клип.
+     * {@code charge} — замах супер-удара (0..1), {@code power} — сила
+     * супер-выпада, {@code move}/{@code step} — фаза бокового шага для
+     * покачивания корпуса.
      */
     record GnomePose(String clip, double clipTime, String blendClip,
-                     double blendTime, float blend, float bash, float tilt) {
+                     double blendTime, float blend, float bash, float tilt,
+                     float charge, float power, float move, float step) {
     }
 
     /**
@@ -72,18 +80,28 @@ final class PongGnome {
         float scale = height / NOMINAL_HEIGHT;
         float bob = 0.045f * (float) Math.sin(timeSeconds * 5.1d + phase);
         float bash = pose.bash();
+        float charge = pose.charge();
+        float power = pose.power();
         float lunge = -side * 0.15f * bash;
+        // На замахе корпус отходит от стола, на супер-выпаде подаётся вперёд.
         float bodyX = side * (PongArena.PADDLE_X + SHIELD_ARM_REACH * scale - 0.22f)
-                + lunge;
-        float bodyZ = paddleZ + NEAR_SIDE_OFFSET;
-        float baseY = 0.02f + bob;
+                + lunge + side * 0.20f * charge;
+        // Боковой шаг: корпус покачивается в такт переступанию, щит остаётся
+        // на линии удара, поэтому двигается только тело.
+        float sway = 0.10f * pose.move()
+                * (float) Math.cos(pose.step() * Math.PI * 2d);
+        float stepBob = 0.07f * pose.move()
+                * (float) Math.sin(pose.step() * Math.PI * 2d);
+        float bodyZ = paddleZ + NEAR_SIDE_OFFSET + sway;
+        float baseY = 0.02f + bob + stepBob;
+        float armReach = SHIELD_ARM_REACH - 0.40f * charge + SUPER_ARM_EXTRA * power;
 
         drawShield(renderer, side, paddleZ, shieldRadius, bash, pose.tilt(),
-                timeSeconds, phase);
+                charge, power, timeSeconds, phase);
         if (animated) {
             drawAnimatedBody(renderer, side, bodyX, baseY, bodyZ, height, pose);
         } else {
-            drawBody(renderer, bodyX, baseY, bodyZ, -side, scale);
+            drawBody(renderer, bodyX, baseY, bodyZ, -side, scale, armReach);
         }
     }
 
@@ -108,14 +126,17 @@ final class PongGnome {
 
     private static void drawShield(Renderer renderer, float side, float paddleZ,
                                    float radius, float bash, float tilt,
+                                   float charge, float power,
                                    double timeSeconds, float phase) {
         float facing = -side;
         float sway = 0.035f * (float) Math.sin(timeSeconds * 2.3d + phase);
-        float x = side * (PongArena.PADDLE_X - 0.02f - 0.22f * bash);
-        float y = radius + 0.02f + sway + 0.10f * bash;
+        float x = side * (PongArena.PADDLE_X - 0.02f - 0.22f * bash
+                - SUPER_THRUST * power + CHARGE_PULL * charge);
+        float y = radius + 0.02f + sway + 0.10f * bash - 0.10f * charge;
         float z = paddleZ;
-        // Наклон к гному: положительный tilt двигает верх щита к телу.
-        float roll = -side * tilt;
+        // Наклон к гному: положительный tilt двигает верх щита к телу, на
+        // замахе щит дополнительно доворачивается к груди.
+        float roll = -side * (tilt + 0.42f * charge);
         float cos = (float) Math.cos(roll);
         float sin = (float) Math.sin(roll);
 
@@ -155,11 +176,12 @@ final class PongGnome {
                 radius * 0.055f,
                 GOLD_DARK[0], GOLD_DARK[1], GOLD_DARK[2], 0.12f,
                 Material.GOLD);
-        if (bash > 0.01f) {
-            // Короткий блик на умбоне в момент удара.
-            drawTiltedSphere(renderer, x, y, z, facing * 0.30f, 0f, cos, sin,
-                    radius * 0.055f,
-                    1.0f, 0.94f, 0.68f, 2.0f * bash, Material.NONE);
+        if (bash > 0.01f || power > 0.01f) {
+            // Короткий блик на умбоне в момент удара; у супер-удара он крупнее.
+            drawTiltedSphere(renderer, x, y, z,
+                    facing * (0.30f + 0.16f * power), 0f, cos, sin,
+                    radius * (0.055f + 0.05f * power),
+                    1.0f, 0.94f, 0.68f, 2.0f * bash + 2.4f * power, Material.NONE);
         }
 
         // Заклёпки по кромке.
@@ -198,7 +220,8 @@ final class PongGnome {
     }
 
     private static void drawBody(Renderer renderer, float bodyX, float baseY,
-                                 float bodyZ, float facing, float scale) {
+                                 float bodyZ, float facing, float scale,
+                                 float armReach) {
         float s = scale;
 
         // Ноги: тёмные штаны, тяжёлые сапоги с золотыми носками и наголенниками.
@@ -299,18 +322,20 @@ final class PongGnome {
         }
 
         // Рука к щиту: плечо в кольчуге, золотой наруч и кисть у кромки щита.
+        // На замахе рука уходит к груди, на супер-выпаде вытягивается дальше.
+        float forearm = 0.55f + (armReach - 0.55f) * 0.5f;
         renderer.drawBox(bodyX + facing * 0.55f * s, baseY + 1.34f * s,
                 bodyZ + 0.34f * s,
                 0.34f * s, 0.10f * s, 0.11f * s,
                 TEAL_DARK[0], TEAL_DARK[1], TEAL_DARK[2], 0f, Material.CLOTH, true);
-        renderer.drawBox(bodyX + facing * 0.98f * s, baseY + 1.34f * s,
+        renderer.drawBox(bodyX + facing * forearm * s, baseY + 1.34f * s,
                 bodyZ + 0.34f * s,
                 0.16f * s, 0.12f * s, 0.13f * s,
                 GOLD[0], GOLD[1], GOLD[2], 0.08f, Material.GOLD, true);
-        renderer.drawSphere(bodyX + facing * SHIELD_ARM_REACH * s, baseY + 1.34f * s,
+        renderer.drawSphere(bodyX + facing * armReach * s, baseY + 1.34f * s,
                 bodyZ + 0.34f * s, 0.13f * s,
                 SKIN[0], SKIN[1], SKIN[2], 0f, Material.NONE);
-        renderer.drawBox(bodyX + facing * (SHIELD_ARM_REACH - 0.04f) * s,
+        renderer.drawBox(bodyX + facing * (armReach - 0.04f) * s,
                 baseY + 1.42f * s, bodyZ + 0.34f * s,
                 0.06f * s, 0.04f * s, 0.10f * s,
                 GOLD_BRIGHT[0], GOLD_BRIGHT[1], GOLD_BRIGHT[2], 0.10f,

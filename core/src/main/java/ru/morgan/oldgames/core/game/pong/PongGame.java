@@ -9,6 +9,7 @@ import ru.morgan.oldgames.core.game.Game;
 import ru.morgan.oldgames.core.game.GameContext;
 import ru.morgan.oldgames.core.game.LevelConfig;
 import ru.morgan.oldgames.core.game.LevelOutcome;
+import ru.morgan.oldgames.core.input.Action;
 import ru.morgan.oldgames.core.input.InputState;
 import ru.morgan.oldgames.core.platform.Audio;
 import ru.morgan.oldgames.core.progress.LevelRules;
@@ -33,6 +34,15 @@ public final class PongGame implements Game {
     private static final float MAX_STEP_DISTANCE = PongArena.BALL_RADIUS * 0.5f;
     private static final float POINT_DELAY = 0.9f;
     private static final float SERVE_DELAY = 0.9f;
+    /**
+     * Поле удара: мяч в паре клеток до и после плоскости щита. В этом окне
+     * пробел готовит супер-удар, в том числе сразу после отскока от щита.
+     */
+    private static final float STRIKE_ZONE = 2.6f;
+    /** Супер-мяч быстрее обычного отскока примерно на четверть. */
+    private static final float SUPER_STRIKE_SPEED_FACTOR = 1.25f;
+    /** Пропущенный супер-мяч — «удвоенные очки»: гол засчитывается за два. */
+    private static final int SUPER_GOAL_GOALS = 2;
     /**
      * Матч идёт до десяти голов: побеждает тот, кто первым забьёт десять.
      * Очки за голы во время матча не начисляются.
@@ -93,6 +103,10 @@ public final class PongGame implements Game {
     private boolean ballTouchedByPlayer;
     private boolean aiMistakeActive;
     private float aiMistakeTarget;
+    /** Пробел нажат в поле удара: следующий контакт со щитом станет супер-ударом. */
+    private boolean superArmed;
+    /** В полёте супер-мяч: он летит строго прямо, а пропущенный гол — двойной. */
+    private boolean superShot;
 
     private float lastPointerY = 0.5f;
     private LevelOutcome outcome = LevelOutcome.running();
@@ -185,6 +199,8 @@ public final class PongGame implements Game {
         this.aiTarget = Float.NaN;
         this.aiTargetTimer = 0f;
         this.aiLastDirection = 0;
+        this.superArmed = false;
+        this.superShot = false;
 
         resetServe(levelConfig.floatParam("serveDelay", SERVE_DELAY));
         updateHud();
@@ -200,6 +216,9 @@ public final class PongGame implements Game {
         velocityX = 0f;
         velocityY = 0f;
         ballTouchedByPlayer = false;
+        superArmed = false;
+        superShot = false;
+        scene.onSuperCancelled();
     }
 
     @Override
@@ -232,7 +251,10 @@ public final class PongGame implements Game {
                     }
                 }
             }
-            case RALLY -> integrateBall(fixedDt);
+            case RALLY -> {
+                chargeSuperStrike(input);
+                integrateBall(fixedDt);
+            }
             case DONE -> {
                 // Достижимо только через внешнее завершение; обработки нет.
             }
@@ -305,6 +327,47 @@ public final class PongGame implements Game {
         velocityY = speed * (float) Math.sin(angle);
     }
 
+    /**
+     * Пробел в поле удара готовит супер-удар. Пока мяч летит к щиту — это
+     * «замах», который срабатывает на контакте; если мяч только что отскочил и
+     * ещё в поле удара, супер-удар выполняется сразу (игрок «догоняет» момент).
+     */
+    private void chargeSuperStrike(InputState input) {
+        if (!input.isPressed(Action.FIRE)) {
+            return;
+        }
+        float playerFace = -PongArena.PADDLE_X
+                + PongArena.PADDLE_HALF_THICKNESS + PongArena.BALL_RADIUS;
+        if (Math.abs(ballX - playerFace) > STRIKE_ZONE) {
+            return;
+        }
+        if (velocityX < 0f) {
+            if (superArmed) {
+                return;
+            }
+            superArmed = true;
+            scene.onSuperArmed();
+        } else if (!superShot && ballTouchedByPlayer) {
+            launchSuperStrike(1f, ballY);
+        }
+    }
+
+    /** Супер-удар: строго прямой полёт со скоростью выше обычного отскока. */
+    private void launchSuperStrike(float direction, float hitY) {
+        float bouncedSpeed = Math.min(maxSpeed, speed + BALL_SPEEDUP_PER_HIT);
+        speed = Math.min(maxSpeed * SUPER_STRIKE_SPEED_FACTOR,
+                bouncedSpeed * SUPER_STRIKE_SPEED_FACTOR);
+        velocityX = direction * speed;
+        velocityY = 0f;
+        superArmed = false;
+        superShot = true;
+        if (direction > 0f) {
+            ballTouchedByPlayer = true;
+        }
+        scene.onSuperStrike(hitY);
+        context.audio().play(Audio.Cue.PADDLE_HIT);
+    }
+
     private void integrateBall(double fixedDt) {
         double remaining = fixedDt;
         while (remaining > 1e-9 && phase == Phase.RALLY) {
@@ -375,6 +438,10 @@ public final class PongGame implements Game {
     }
 
     private void bounceOffPaddle(float direction, float hitY, float paddleY) {
+        if (direction > 0f && superArmed) {
+            launchSuperStrike(direction, hitY);
+            return;
+        }
         float offset = clamp((hitY - paddleY) / paddleHalfHeight, -1f, 1f);
         if (Math.abs(offset) < MIN_BOUNCE_OFFSET) {
             offset = offset >= 0f ? MIN_BOUNCE_OFFSET : -MIN_BOUNCE_OFFSET;
@@ -385,6 +452,9 @@ public final class PongGame implements Game {
         velocityY = speed * (float) Math.sin(angle);
         if (direction > 0f) {
             ballTouchedByPlayer = true;
+        } else {
+            // Соперник вернул супер-мяч: двойного гола за него уже не будет.
+            superShot = false;
         }
         scene.onPaddleHit(direction, hitY);
         context.audio().play(Audio.Cue.PADDLE_HIT);
@@ -392,7 +462,10 @@ public final class PongGame implements Game {
 
     private void scoreGoal(boolean playerScored) {
         if (playerScored) {
-            playerGoals++;
+            // Пропущенный соперником супер-мяч приносит удвоенные очки; счёт
+            // матча не выходит за победные десять.
+            int goals = superShot ? SUPER_GOAL_GOALS : 1;
+            playerGoals = Math.min(MATCH_GOALS, playerGoals + goals);
             lastScorer = 1;
             context.audio().play(Audio.Cue.GOAL);
         } else {
@@ -400,6 +473,9 @@ public final class PongGame implements Game {
             lastScorer = -1;
             context.audio().play(Audio.Cue.GOAL);
         }
+        superArmed = false;
+        superShot = false;
+        scene.onSuperCancelled();
         phase = Phase.POINT;
         phaseTimer = config.floatParam("pointDelay", POINT_DELAY);
         updateHud();
@@ -476,7 +552,7 @@ public final class PongGame implements Game {
         float interpolatedAiY = lerp(previousAiY, aiY, alpha);
         scene.render(renderer, interpolatedBallX, interpolatedBallY,
                 interpolatedPlayerY, interpolatedAiY, paddleHalfHeight,
-                context == null ? 0d : context.elapsedSeconds());
+                context == null ? 0d : context.elapsedSeconds(), superShot);
     }
 
     @Override
@@ -500,6 +576,8 @@ public final class PongGame implements Game {
         velocityX = vx;
         velocityY = vy;
         speed = (float) Math.sqrt(vx * vx + vy * vy);
+        superArmed = false;
+        superShot = false;
     }
 
     void debugPlaceAi(float y) {
@@ -540,6 +618,22 @@ public final class PongGame implements Game {
 
     float debugPaddleHalfHeight() {
         return paddleHalfHeight;
+    }
+
+    boolean debugSuperArmed() {
+        return superArmed;
+    }
+
+    boolean debugSuperShot() {
+        return superShot;
+    }
+
+    int debugPlayerGoals() {
+        return playerGoals;
+    }
+
+    int debugAiGoals() {
+        return aiGoals;
     }
 
     private static float lerp(float from, float to, double alpha) {

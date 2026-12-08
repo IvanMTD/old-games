@@ -17,6 +17,7 @@ import org.lwjgl.system.MemoryStack;
 
 import ru.morgan.oldgames.core.App;
 import ru.morgan.oldgames.core.concurrent.Threads;
+import ru.morgan.oldgames.core.input.Action;
 import ru.morgan.oldgames.core.input.InputState;
 import ru.morgan.oldgames.core.loop.FixedStep;
 import ru.morgan.oldgames.core.progress.LevelRules;
@@ -251,6 +252,12 @@ public final class DesktopLauncher {
             pump(app, renderer, manualClock, 3);
             capture(window, outputDir.resolve("06-pause.png"));
 
+            // Супер-удар: свежий уровень, пробел в поле удара. Тайминг
+            // детерминирован (seed 777, уровень 4), поэтому кадры фиксированы.
+            app.screens().replace(new PlayScreen(app));
+            pump(app, renderer, manualClock, 181);
+            pumpPlaySuper(app, renderer, manualClock, 442, window, outputDir);
+
             app.screens().replace(new PlayScreen(app));
             pump(app, renderer, manualClock, 4800);
             capture(window, outputDir.resolve("07-result.png"));
@@ -314,6 +321,35 @@ public final class DesktopLauncher {
             fixedStep.advance(1d / 60d, step -> app.screens().update(step, input, ui));
             app.screens().render(renderer, 0.5d);
             app.runPosted();
+        }
+    }
+
+    /**
+     * Розыгрыш с зажатым пробелом: как только мяч входит в поле удара, гном
+     * замахивается, а на контакте бьёт супер-ударом. Кадры замаха, выпада и
+     * шлейфа сняты на детерминированном сценарии.
+     */
+    private static void pumpPlaySuper(App app, GlRenderer renderer, ManualClock clock,
+                                      int frames, DesktopWindow window, Path outputDir) {
+        FixedStep fixedStep = new FixedStep();
+        UiRenderer ui = renderer.ui();
+        for (int frame = 0; frame < frames; frame++) {
+            renderer.refreshViewport();
+            clock.advance(1d / 60d);
+            app.tick();
+            float pointerY = 0.5f + 0.35f * (float) Math.sin(frame / 22d);
+            InputState input = new InputState(0f, 0f, 0.5f, pointerY,
+                    false, false, false, Set.of(Action.FIRE), Set.of());
+            fixedStep.advance(1d / 60d, step -> app.screens().update(step, input, ui));
+            app.screens().render(renderer, 0.5d);
+            app.runPosted();
+            if (frame == 412) {
+                capture(window, outputDir.resolve("05g-super-charge.png"));
+            } else if (frame == 422) {
+                capture(window, outputDir.resolve("05h-super-strike.png"));
+            } else if (frame == 430) {
+                capture(window, outputDir.resolve("05i-super-trail.png"));
+            }
         }
     }
 
