@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import ru.morgan.oldgames.core.game.BasicGameContext;
 import ru.morgan.oldgames.core.game.LevelConfig;
 import ru.morgan.oldgames.core.game.LevelOutcome;
+import ru.morgan.oldgames.core.input.Action;
 import ru.morgan.oldgames.core.input.InputState;
 import ru.morgan.oldgames.core.platform.Clock;
 import ru.morgan.oldgames.core.platform.SilentAudio;
@@ -148,6 +149,102 @@ class PongGameTest {
     }
 
     @Test
+    void spaceOutsideStrikeZoneDoesNotArmSuperStrike() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        start(game, game.levelConfig(1L, 4), clock);
+
+        // Мяч в центре стола: до щита далеко, пробел ничего не готовит.
+        game.debugBeginRally(0f, 0f, -10f, 0f);
+        game.debugPlacePlayer(0f);
+        tick(game, clock, fire());
+        assertTrue(!game.debugSuperArmed(), "вне поля удара замах не начинается");
+
+        runUntilPlayerBounce(game, clock);
+        assertTrue(!game.debugSuperShot(), "обычный отскок не становится супер-ударом");
+        assertTrue(Math.abs(game.debugVelocityY()) > 0.5f,
+                "обычный отскок уходит под углом");
+    }
+
+    @Test
+    void superStrikeFliesStraightAndFaster() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        start(game, game.levelConfig(1L, 4), clock);
+
+        game.debugPlacePlayer(0f);
+        game.debugBeginRally(-7f, 0f, -10f, 0f);
+        tick(game, clock, fire());
+        assertTrue(game.debugSuperArmed(), "в поле удара пробел готовит супер-удар");
+
+        runUntilPlayerBounce(game, clock);
+        assertTrue(game.debugSuperShot(), "супер-удар должен уйти в полёт");
+        assertTrue(!game.debugSuperArmed(), "после контакта замах сбрасывается");
+        assertEquals(0f, game.debugVelocityY(), 1e-4f, "супер-мяч летит строго прямо");
+        float speed = (float) Math.hypot(game.debugVelocityX(), game.debugVelocityY());
+        assertTrue(speed > 10f * 1.2f, "супер-мяч быстрее обычного: " + speed);
+    }
+
+    @Test
+    void superStrikeRightAfterBounceAlsoWorks() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        start(game, game.levelConfig(1L, 4), clock);
+
+        game.debugPlacePlayer(0f);
+        game.debugBeginRally(-7f, 0f, -10f, 0f);
+        runUntilPlayerBounce(game, clock);
+        assertTrue(!game.debugSuperShot(), "без пробела отскок обычный");
+
+        // Пробел сразу после отскока: мяч ещё в поле удара, удар выполняется.
+        tick(game, clock, fire());
+        assertTrue(game.debugSuperShot(), "супер-удар срабатывает и после отскока");
+        assertEquals(0f, game.debugVelocityY(), 1e-4f);
+    }
+
+    @Test
+    void missedSuperStrikeScoresDoubleGoal() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        BasicGameContext context = start(game, game.levelConfig(1L, 10), clock);
+
+        // Быстрый мяч у самой кромки: ИИ не успевает дотянуться до прямой подачи.
+        game.debugPlacePlayer(PongArena.HALF_WIDTH - 1.2f);
+        game.debugPlaceAi(-PongArena.HALF_WIDTH);
+        game.debugBeginRally(-7f, PongArena.HALF_WIDTH - 0.5f, -30f, 0f);
+        tick(game, clock, fire());
+        for (int tick = 0; tick < 240 && game.debugPlayerGoals() == 0
+                && !game.outcome().finished(); tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+
+        assertEquals(2, game.debugPlayerGoals(), "пропущенный супер-мяч — два гола");
+        assertEquals("2", context.hud().left(), "HUD показывает удвоенные очки");
+        assertEquals(0, game.debugAiGoals());
+    }
+
+    @Test
+    void returnedSuperStrikeScoresSingleGoal() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        start(game, game.levelConfig(1L, 10), clock);
+
+        game.debugPlacePlayer(0f);
+        game.debugBeginRally(-7f, 0f, -10f, 0f);
+        tick(game, clock, fire());
+        runUntilPlayerBounce(game, clock);
+        assertTrue(game.debugSuperShot());
+        // ИИ стоит ровно на линии мяча и возвращает его — двойной гол отменяется.
+        game.debugPlaceAi(0f);
+        for (int tick = 0; tick < 120 && game.debugVelocityX() > 0f; tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertTrue(game.debugVelocityX() < 0f, "ИИ вернул супер-мяч");
+        assertTrue(!game.debugSuperShot(), "после возврата супер-статус снят");
+        assertEquals(0, game.debugPlayerGoals());
+    }
+
+    @Test
     void trackingPlayerCompletesMatch() {
         PongGame game = new PongGame();
         TestClock clock = new TestClock();
@@ -206,6 +303,25 @@ class PongGameTest {
     private static InputState pointer(float pointerY) {
         return new InputState(0f, 0f, 0.5f, pointerY,
                 false, false, false, Set.of(), Set.of());
+    }
+
+    private static InputState fire() {
+        return new InputState(0f, 0f, 0.5f, 0.5f,
+                false, false, false, Set.of(Action.FIRE), Set.of());
+    }
+
+    /** Прокручивает розыгрыш до первого отскока мяча от щита игрока. */
+    private static void runUntilPlayerBounce(PongGame game, TestClock clock) {
+        for (int tick = 0; tick < 180; tick++) {
+            if (game.debugVelocityX() > 0f) {
+                return;
+            }
+            tick(game, clock, InputState.IDLE);
+            if (game.debugVelocityX() > 0f) {
+                return;
+            }
+        }
+        throw new AssertionError("мяч не отскочил от щита игрока");
     }
 
     private static BasicGameContext start(PongGame game, LevelConfig config, TestClock clock) {

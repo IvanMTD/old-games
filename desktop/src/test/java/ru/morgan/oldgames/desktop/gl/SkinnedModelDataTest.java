@@ -41,12 +41,16 @@ class SkinnedModelDataTest {
 
         Integer arm = data.nodeIndex("upperarm.l");
         Integer leg = data.nodeIndex("upperleg.l");
+        Integer knee = data.nodeIndex("lowerleg.l");
         assertNotNull(arm, "нет узла upperarm.l");
         assertNotNull(leg, "нет узла upperleg.l");
+        assertNotNull(knee, "нет узла lowerleg.l");
         assertSame(blocking.channel(arm), shuffle.channel(arm),
                 "верх тела в Guard_Shuffle должен быть из Blocking");
         assertNotSame(blocking.channel(leg), shuffle.channel(leg),
                 "ноги в Guard_Shuffle должны быть пересобраны под шаффл");
+        assertNotSame(blocking.channel(knee), shuffle.channel(knee),
+                "колени в Guard_Shuffle должны подниматься на шаге");
 
         float[] together = new float[data.boneCount() * 16];
         float[] apart = new float[data.boneCount() * 16];

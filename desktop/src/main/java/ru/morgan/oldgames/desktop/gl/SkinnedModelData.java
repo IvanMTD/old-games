@@ -50,7 +50,9 @@ final class SkinnedModelData {
     private static final int MAX_WEIGHTS = 4;
     private static final double DEFAULT_TICKS_PER_SECOND = 25d;
     /** Максимальное разведение бёдер бокового шаффла, радианы. */
-    private static final float SHUFFLE_MAX_SPREAD = 0.24f;
+    private static final float SHUFFLE_MAX_SPREAD = 0.60f;
+    /** Подъём колена в шаге: нога переступает, а не просто разводится. */
+    private static final float SHUFFLE_KNEE_BEND = 0.42f;
     private static final int SHUFFLE_KEYS = 24;
 
     private final List<MeshData> meshes;
@@ -230,15 +232,17 @@ final class SkinnedModelData {
             }
         }
 
-        // Боковой шаффл «вместе-врозь»: верх тела — стойка Blocking, а ноги
-        // разводятся/сводятся поворотом бёдер вокруг локальной оси Z. Отдельный
-        // клип, чтобы рендерер не знал о масках, а темп вести от перемещения.
+        // Боковой шаффл: верх тела — стойка Blocking, а ноги переступают
+        // поочерёдно. Левая и правая нога разводятся в противофазе, а колено
+        // поднимается на переносе — это читается как шаг, а не как «вместе-врозь».
         Clip blocking = clips.get("Blocking");
         Integer leftLeg = nodeByName.get("upperleg.l");
         Integer rightLeg = nodeByName.get("upperleg.r");
+        Integer leftKnee = nodeByName.get("lowerleg.l");
+        Integer rightKnee = nodeByName.get("lowerleg.r");
         if (blocking != null && leftLeg != null && rightLeg != null) {
             Clip shuffle = sideShuffle("Guard_Shuffle", blocking,
-                    leftLeg, rightLeg, nodes.size());
+                    leftLeg, rightLeg, leftKnee, rightKnee, nodes.size());
             if (shuffle != null) {
                 clips.putIfAbsent(shuffle.name(), shuffle);
             }
@@ -250,7 +254,8 @@ final class SkinnedModelData {
     }
 
     private static Clip sideShuffle(String name, Clip base, int leftLeg,
-                                    int rightLeg, int nodeCount) {
+                                    int rightLeg, Integer leftKnee,
+                                    Integer rightKnee, int nodeCount) {
         List<Channel> channels = new ArrayList<>();
         for (int node = 0; node < nodeCount; node++) {
             Channel channel = base.channel(node);
@@ -259,7 +264,14 @@ final class SkinnedModelData {
             }
             if (node == leftLeg || node == rightLeg) {
                 QuatKey[] rotations = shuffleRotations(channel.rotations(),
-                        base.duration(), node == leftLeg ? -1f : 1f);
+                        base.duration(), node == leftLeg ? -1f : 1f,
+                        node == leftLeg ? 0f : 0.5f);
+                channels.add(new Channel(node, channel.translations(),
+                        rotations, channel.scales()));
+            } else if (node == (leftKnee == null ? -1 : leftKnee)
+                    || node == (rightKnee == null ? -1 : rightKnee)) {
+                QuatKey[] rotations = shuffleKneeRotations(channel.rotations(),
+                        base.duration(), node == leftKnee ? 0f : 0.5f);
                 channels.add(new Channel(node, channel.translations(),
                         rotations, channel.scales()));
             } else {
@@ -274,19 +286,39 @@ final class SkinnedModelData {
     }
 
     /**
-     * Ключи разведения бёдер: ноги вместе в начале/конце цикла и шире всего
-     * в середине. Поворот вокруг локальной Z бёдра двигает стопу в сторону.
+     * Ключи разведения бёдер: нога уходит в сторону и возвращается, а левая и
+     * правая работают в противофазе. Поворот вокруг локальной Z двигает стопу
+     * вбок, поэтому шаг остаётся боковым.
      */
     private static QuatKey[] shuffleRotations(QuatKey[] base, float duration,
-                                              float side) {
+                                              float side, float phaseOffset) {
         QuatKey[] rotations = new QuatKey[SHUFFLE_KEYS + 1];
         for (int index = 0; index <= SHUFFLE_KEYS; index++) {
             float time = duration * index / SHUFFLE_KEYS;
-            float spread = SHUFFLE_MAX_SPREAD * 0.5f
-                    * (1f - (float) Math.cos(2d * Math.PI * index / SHUFFLE_KEYS));
+            float wave = (float) Math.cos(2d * Math.PI
+                    * (index / (double) SHUFFLE_KEYS + phaseOffset));
+            float spread = SHUFFLE_MAX_SPREAD * 0.5f * (1f - wave);
             Quaternionf rotation = new Quaternionf();
             sampleRotation(base, time, rotation);
             rotation.mul(new Quaternionf().rotateZ(side * spread)).normalize();
+            rotations[index] = new QuatKey(time, rotation.x, rotation.y,
+                    rotation.z, rotation.w);
+        }
+        return rotations;
+    }
+
+    /** Колено поднимается, пока нога переносится в сторону, и опускается на шаге. */
+    private static QuatKey[] shuffleKneeRotations(QuatKey[] base, float duration,
+                                                  float phaseOffset) {
+        QuatKey[] rotations = new QuatKey[SHUFFLE_KEYS + 1];
+        for (int index = 0; index <= SHUFFLE_KEYS; index++) {
+            float time = duration * index / SHUFFLE_KEYS;
+            float lift = (float) Math.max(0d, Math.sin(2d * Math.PI
+                    * (index / (double) SHUFFLE_KEYS + phaseOffset)));
+            Quaternionf rotation = new Quaternionf();
+            sampleRotation(base, time, rotation);
+            rotation.mul(new Quaternionf().rotateX(SHUFFLE_KNEE_BEND * lift))
+                    .normalize();
             rotations[index] = new QuatKey(time, rotation.x, rotation.y,
                     rotation.z, rotation.w);
         }
