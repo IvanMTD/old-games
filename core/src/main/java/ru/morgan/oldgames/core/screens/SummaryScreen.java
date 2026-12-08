@@ -136,10 +136,12 @@ public final class SummaryScreen extends UiScreen {
         UiButton again = button(new Rect(startX, buttonY, buttonWidth, 52f),
                 againLabel, UiButton.Style.PRIMARY, this::startAgain);
         again.setEnabled(!startingAgain);
-        button(new Rect(startX + buttonWidth + 10f, buttonY, buttonWidth, 52f),
-                otherLabel, UiButton.Style.SECONDARY, this::chooseGame);
-        button(new Rect(startX + buttonWidth * 2f + 20f, buttonY, buttonWidth, 52f),
-                toMenuLabel, UiButton.Style.QUIET, this::goToMenu);
+        UiButton other = button(new Rect(startX + buttonWidth + 10f, buttonY,
+                buttonWidth, 52f), otherLabel, UiButton.Style.SECONDARY, this::chooseGame);
+        other.setEnabled(!startingAgain);
+        UiButton toMenu = button(new Rect(startX + buttonWidth * 2f + 20f, buttonY,
+                buttonWidth, 52f), toMenuLabel, UiButton.Style.QUIET, this::goToMenu);
+        toMenu.setEnabled(!startingAgain);
     }
 
     private void startAgain() {
@@ -161,12 +163,18 @@ public final class SummaryScreen extends UiScreen {
 
     /** Выбор следующей игры: прохождение закрыто, стек — меню → выбор игры. */
     private void chooseGame() {
+        if (startingAgain) {
+            return;
+        }
         app.runs().clearActive();
         app.screens().reset(new MainMenuScreen(app));
         app.screens().push(new GameSelectScreen(app));
     }
 
     private void goToMenu() {
+        if (startingAgain) {
+            return;
+        }
         app.runs().clearActive();
         app.screens().reset(new MainMenuScreen(app));
     }

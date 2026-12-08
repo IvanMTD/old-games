@@ -256,6 +256,9 @@ public final class PlayScreen implements Screen {
     }
 
     private void goToMenu() {
+        if (startingAgain) {
+            return;
+        }
         app.runs().leaveSession();
         app.screens().reset(new MainMenuScreen(app));
     }
@@ -485,8 +488,10 @@ public final class PlayScreen implements Screen {
                     startOverLabel, UiButton.Style.PRIMARY, this::startNewRun);
             startOver.setEnabled(!startingAgain);
             overlay.add(startOver);
-            overlay.add(new UiButton(new Rect(startX + buttonWidth + 16f, buttonY,
-                    buttonWidth, 50f), toMenuLabel, UiButton.Style.QUIET, this::goToMenu));
+            UiButton toMenu = new UiButton(new Rect(startX + buttonWidth + 16f, buttonY,
+                    buttonWidth, 50f), toMenuLabel, UiButton.Style.QUIET, this::goToMenu);
+            toMenu.setEnabled(!startingAgain);
+            overlay.add(toMenu);
             return;
         }
         float buttonWidth = Math.max((panelWidth - 96f) / 3f,
