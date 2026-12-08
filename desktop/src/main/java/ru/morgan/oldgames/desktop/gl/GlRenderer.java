@@ -50,9 +50,11 @@ public final class GlRenderer implements Renderer, UiRenderer {
     private static final int SHADOW_SIZE = 2048;
     /**
      * Общая глубина offset-parallax: базовые значения материалов задают
-     * соотношение рельефа, а множитель делает его заметнее на стенах и полу.
+     * соотношение рельефа, а множитель — его силу. 1,2 — чуть больше исходной
+     * глубины: швы кладки и сколы остаются объёмными, но на косых ракурсах
+     * рисунок текстуры не «плывёт»; 2,5 давали слишком сильное искажение.
      */
-    private static final float PARALLAX_DEPTH = 2.5f;
+    private static final float PARALLAX_DEPTH = 1.2f;
     /** Шаг UV самой штукатурки: у гладкой поверхности нет физической единицы. */
     static final float PLASTER_UV_PER_UNIT = 0.55f;
     /**
