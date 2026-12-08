@@ -163,7 +163,7 @@ sequenceDiagram
 ## 6. Настройки
 
 - Ключи: `audio.master`, `audio.music`, `audio.sfx`, `video.fullscreen`,
-  `video.vsync`, `video.quality`, `video.fpsLimit`, `input.scale`,
+  `video.vsync`, `video.quality`, `video.parallax`, `video.fpsLimit`, `input.scale`,
   `input.touchLayout`, `ui.language`, `ui.scale`, `game.effects`.
 - Значения по умолчанию — в коде; БД хранит только отличия (или все значения —
   решает реализация; главное, чтобы чтение было устойчиво к отсутствию ключа).

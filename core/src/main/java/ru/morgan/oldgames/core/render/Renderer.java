@@ -15,6 +15,13 @@ public interface Renderer {
     /** Пользовательский масштаб UI (0.8–1.4); dp пересчитываются в пиксели. */
     void setUiScale(float scale);
 
+    /**
+     * Включает или выключает offset-parallax по height-картам материалов.
+     * Платформы без параллакса метод игнорируют.
+     */
+    default void setParallaxEnabled(boolean enabled) {
+    }
+
     void setCamera(Camera camera);
 
     void setLighting(Lighting lighting);

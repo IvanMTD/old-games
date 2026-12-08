@@ -67,6 +67,7 @@ public final class ScreenManager {
 
     public void render(Renderer renderer, double alpha) {
         renderer.setUiScale(app.settings().uiScale());
+        renderer.setParallaxEnabled(app.settings().parallax());
         Screen top = stack.peek();
         if (top != null) {
             top.render(renderer, alpha);

@@ -24,6 +24,7 @@ public final class Settings {
     public static final String VIDEO_FULLSCREEN = "video.fullscreen";
     public static final String VIDEO_VSYNC = "video.vsync";
     public static final String VIDEO_QUALITY = "video.quality";
+    public static final String VIDEO_PARALLAX = "video.parallax";
     public static final String VIDEO_FPS_LIMIT = "video.fpsLimit";
     public static final String INPUT_SCALE = "input.scale";
     public static final String UI_LANGUAGE = "ui.language";
@@ -61,6 +62,7 @@ public final class Settings {
         values.put(VIDEO_FULLSCREEN, "false");
         values.put(VIDEO_VSYNC, "true");
         values.put(VIDEO_QUALITY, "high");
+        values.put(VIDEO_PARALLAX, "true");
         values.put(VIDEO_FPS_LIMIT, "0");
         values.put(INPUT_SCALE, "1.00");
         values.put(UI_LANGUAGE, Strings.RU);
@@ -171,6 +173,14 @@ public final class Settings {
                 return;
             }
         }
+    }
+
+    public boolean parallax() {
+        return boolValue(VIDEO_PARALLAX, true);
+    }
+
+    public void setParallax(boolean value) {
+        store(VIDEO_PARALLAX, Boolean.toString(value));
     }
 
     public float inputScale() {
