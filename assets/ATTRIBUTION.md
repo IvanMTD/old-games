@@ -6,6 +6,7 @@
 | Что | Файлы | Источник | Лицензия | Изменения |
 |---|---|---|---|---|
 | Каменная кладка | `textures/stone/*.jpg` | [Castle Brick 02 White](https://polyhaven.com/a/castle_brick_02_white) | CC0-1.0 | уменьшено до 512², JPG q90 |
+| Штукатурка | `textures/plaster/*.jpg` | [Plastered Wall 04](https://polyhaven.com/a/plastered_wall_04) | CC0-1.0 | уменьшено до 512², JPG q90; добавлена карта `ao.jpg` |
 | Каменные плиты | `textures/floor/*.jpg` | [Cobblestone Floor 08](https://polyhaven.com/a/cobblestone_floor_08) | CC0-1.0 | уменьшено до 512², JPG q90 |
 | Доски | `textures/wood/*.jpg` | [Wood Planks](https://polyhaven.com/a/wood_planks) | CC0-1.0 | уменьшено до 512², JPG q90 |
 | Металл | `textures/metal/*.jpg` | [Metal Plate](https://polyhaven.com/a/metal_plate) | CC0-1.0 | уменьшено до 512², JPG q90 |
@@ -19,8 +20,10 @@
 
 ## Процедурное
 
-Пламя, ореол, искры, шрифтовой атлас и фолбэки материалов рисуются кодом
-(`desktop/gl/Textures.java`) и не требуют внешних лицензий. Гномы-щитоносцы в
+Пламя, ореол, искры, шрифтовой атлас, маска облупившейся штукатурки и
+фолбэки материалов рисуются кодом (`desktop/gl/Textures.java`) и не требуют
+внешних лицензий. Маска штукатурки — тайловое поле шума: шейдер решает по нему,
+где слой уцелел, а где обнажился кирпич. Гномы-щитоносцы в
 Понге используют CC0-модель рыцаря KayKit (скелет, клипы `Idle` и `Block_Hit`,
 Assimp); если файла нет или платформа не поддерживает скиннинг, включается
 прежняя процедурная фигура (`core/game/pong/PongGnome.java`).

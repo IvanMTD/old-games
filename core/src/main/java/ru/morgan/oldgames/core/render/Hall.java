@@ -8,11 +8,13 @@ import org.joml.Vector3f;
  * рисуются кодом, чтобы у каждой свечи были своё пламя и свой источник.
  *
  * <p>Стиль — тёплый каменный зал: напольные канделябры со свечами, деревянный
- * стол, советские знамёна на дальней стене. Окон нет: свет дают только свечи и
- * огненный мяч, поэтому «солнце» и отражения окружения выключены, а зал
- * остаётся тёмным до тех пор, пока огонь не поднесён близко. Текстуры и тени
- * рисует платформа по подсказке {@link Material}; ядро задаёт только форму и
- * палитру.</p>
+ * стол, советские знамёна на дальней стене. Стены и стволы колонн оштукатурены,
+ * но местами штукатурка обсыпалась и обнажила кирпичную кладку: маску сколов
+ * смешивает платформа, поэтому повтор сколов не задан геометрией. Окон нет:
+ * свет дают только свечи и огненный мяч, поэтому «солнце» и отражения
+ * окружения выключены, а зал остаётся тёмным до тех пор, пока огонь не поднесён
+ * близко. Текстуры и тени рисует платформа по подсказке {@link Material}; ядро
+ * задаёт только форму и палитру.</p>
  */
 public final class Hall {
 
@@ -170,12 +172,14 @@ public final class Hall {
         renderer.drawBox(0f, -1.648f, 0f, 0.10f, 0.006f, 9.5f,
                 0.80f, 0.58f, 0.20f, 0f, Material.GOLD, false);
 
+        // Стены оштукатурены, но местами штукатурка обсыпалась: маску сколов и
+        // кирпич под ней смешивает платформа (материал PLASTER).
         renderer.drawBox(0f, 4.5f, -22f, 25f, 6.2f, 0.45f,
-                0.43f, 0.40f, 0.37f, 0f, Material.STONE, false);
+                0.78f, 0.74f, 0.66f, 0f, Material.PLASTER, false);
         renderer.drawBox(-25f, 4.5f, 0f, 0.45f, 6.2f, 22f,
-                0.40f, 0.37f, 0.35f, 0f, Material.STONE_DARK, false);
+                0.72f, 0.68f, 0.61f, 0f, Material.PLASTER, false);
         renderer.drawBox(25f, 4.5f, 0f, 0.45f, 6.2f, 22f,
-                0.40f, 0.37f, 0.35f, 0f, Material.STONE_DARK, false);
+                0.72f, 0.68f, 0.61f, 0f, Material.PLASTER, false);
         renderer.drawBox(0f, 10.9f, 0f, 25f, 0.35f, 22f,
                 0.30f, 0.23f, 0.17f, 0f, Material.WOOD_DARK, false);
 
@@ -196,7 +200,7 @@ public final class Hall {
         // Пилястры на дальней стене.
         for (int x = -20; x <= 20; x += 10) {
             renderer.drawBox(x, 4.5f, -21.32f, 0.45f, 6.2f, 0.24f,
-                    0.50f, 0.47f, 0.43f, 0f, Material.STONE, false);
+                    0.74f, 0.70f, 0.63f, 0f, Material.PLASTER, false);
             renderer.drawBox(x, -1.25f, -21.22f, 0.70f, 0.24f, 0.38f,
                     0.55f, 0.51f, 0.45f, 0f, Material.STONE, false);
             renderer.drawBox(x, 10.25f, -21.22f, 0.70f, 0.24f, 0.38f,
@@ -283,7 +287,7 @@ public final class Hall {
             renderer.drawBox(x, -1.42f, z, 1.18f, 0.22f, 1.18f,
                     0.60f, 0.55f, 0.48f, 0f, Material.STONE, true);
             renderer.drawCylinder(x, 4.05f, z, 0.82f, 10.75f,
-                    0.66f, 0.61f, 0.53f, 0f, Material.STONE, true);
+                    0.74f, 0.69f, 0.61f, 0f, Material.PLASTER, true);
             renderer.drawBox(x, 9.55f, z, 1.10f, 0.24f, 1.10f,
                     0.68f, 0.62f, 0.53f, 0f, Material.STONE, true);
             renderer.drawBox(x, 9.85f, z, 1.35f, 0.20f, 1.35f,

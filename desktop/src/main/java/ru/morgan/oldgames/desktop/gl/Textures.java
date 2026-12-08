@@ -35,18 +35,30 @@ import ru.morgan.oldgames.core.render.Material;
 final class Textures implements AutoCloseable {
 
     private static final int MATERIAL_SIZE = 256;
+    /**
+     * Маска облупившейся штукатурки: 512² достаточно, чтобы сколы были
+     * неровными, но тайл не занимал лишнюю видеопамять.
+     */
+    private static final int DAMAGE_SIZE = 512;
+    /** Крутизна фаски на кромке скола: чем больше, тем заметнее тень облома. */
+    private static final double DAMAGE_EDGE_SLOPE = 6d;
     private static final int FLAME_WIDTH = 128;
     private static final int FLAME_HEIGHT = 192;
     private static final int GLOW_SIZE = 128;
     private static final int EMBLEM_SIZE = 256;
     private static final double TAU = Math.PI * 2d;
 
-    /** Набор карт одного материала; {@code pbr=false} — процедурный фолбэк. */
-    private record Maps(int albedo, int normal, int roughness, int height, boolean pbr) {
+    /**
+     * Набор карт одного материала; {@code pbr=false} — процедурный фолбэк.
+     * {@code ao} — карта окружающего затенения (0, если её нет).
+     */
+    private record Maps(int albedo, int normal, int roughness, int height, int ao,
+                        boolean pbr) {
     }
 
     private final Map<Material, Maps> materials = new EnumMap<>(Material.class);
     private final int white;
+    private final int damage;
     private final int flame;
     private final int glow;
     private final int emblem;
@@ -65,7 +77,9 @@ final class Textures implements AutoCloseable {
                 flatNormal, black, whiteData));
         materials.put(Material.FLOOR, loadMaterial("floor", floorSlabs(),
                 flatNormal, black, whiteData));
-        materials.put(Material.PLASTER, loadMaterial("stone", plaster(),
+        // Штукатурка — отдельный PBR-набор; кирпич под ней берётся из stone и
+        // смешивается по процедурной маске облупившейся поверхности.
+        materials.put(Material.PLASTER, loadMaterial("plaster", plaster(),
                 flatNormal, black, whiteData));
         materials.put(Material.WOOD, loadMaterial("wood", wood(0.60, 0.10),
                 flatNormal, black, whiteData));
@@ -78,9 +92,10 @@ final class Textures implements AutoCloseable {
         // Ткань пока процедурная: в CC0-наборах нет подходящего полотна с
         // displacement-картой, а параллакс на тонкой ткани не читается.
         materials.put(Material.CLOTH, new Maps(upload(cloth(), true, true),
-                flatNormal, whiteData, black, false));
-        materials.put(Material.NONE, new Maps(white, flatNormal, whiteData, black, false));
+                flatNormal, whiteData, black, 0, false));
+        materials.put(Material.NONE, new Maps(white, flatNormal, whiteData, black, 0, false));
 
+        damage = upload(damageMask(), true, false);
         flame = upload(flameImage(), false, false);
         glow = upload(glowImage(), false, false);
         emblem = upload(emblemImage(), false, false);
@@ -109,6 +124,34 @@ final class Textures implements AutoCloseable {
 
     int height(Material material) {
         return maps(material).height();
+    }
+
+    /** Карта окружающего затенения; белая заглушка, если карты нет. */
+    int ao(Material material) {
+        int id = maps(material).ao();
+        return id != 0 ? id : white;
+    }
+
+    /** Кирпич под штукатуркой: та же кладка, что у {@link Material#STONE}. */
+    int brickAlbedo() {
+        return id(Material.STONE);
+    }
+
+    int brickNormal() {
+        return normal(Material.STONE);
+    }
+
+    int brickRoughness() {
+        return roughness(Material.STONE);
+    }
+
+    int brickHeight() {
+        return height(Material.STONE);
+    }
+
+    /** Процедурная маска: где штукатурка, а где обнажившийся кирпич. */
+    int damage() {
+        return damage;
     }
 
     boolean hasPbr(Material material) {
@@ -147,8 +190,12 @@ final class Textures implements AutoCloseable {
             ids.add(maps.normal());
             ids.add(maps.roughness());
             ids.add(maps.height());
+            if (maps.ao() != 0) {
+                ids.add(maps.ao());
+            }
         }
         ids.add(white);
+        ids.add(damage);
         ids.add(flame);
         ids.add(glow);
         ids.add(emblem);
@@ -167,15 +214,17 @@ final class Textures implements AutoCloseable {
         BufferedImage albedo = read(Assets.resolve("textures", folder, "albedo.jpg"));
         if (albedo == null) {
             return new Maps(upload(fallback, true, true), flatNormal, whiteRough, blackHeight,
-                    false);
+                    0, false);
         }
         BufferedImage normal = read(Assets.resolve("textures", folder, "normal.jpg"));
         BufferedImage roughness = read(Assets.resolve("textures", folder, "roughness.jpg"));
         BufferedImage height = read(Assets.resolve("textures", folder, "height.jpg"));
+        BufferedImage ao = read(Assets.resolve("textures", folder, "ao.jpg"));
         return new Maps(upload(albedo, true, true),
                 normal == null ? flatNormal : upload(normal, true, false),
                 roughness == null ? whiteRough : upload(roughness, true, false),
                 height == null ? blackHeight : upload(height, true, false),
+                ao == null ? 0 : upload(ao, true, false),
                 true);
     }
 
@@ -317,6 +366,95 @@ final class Textures implements AutoCloseable {
             }
             return gray(value);
         });
+    }
+
+    /**
+     * Маска облупившейся штукатурки: тайловое поле из трёх масштабов шума.
+     * Значение выше порога — штукатурка цела, ниже — обнажившийся кирпич.
+     * Карта генерируется, а не рисуется художником: так она бесшовно
+     * повторяется и не требует отдельной лицензии.
+     */
+    static BufferedImage damageMask() {
+        int size = DAMAGE_SIZE;
+        double[][] field = new double[size][size];
+        for (int y = 0; y < size; y++) {
+            double v = (y + 0.5d) / size;
+            for (int x = 0; x < size; x++) {
+                field[y][x] = damageFieldAt((x + 0.5d) / size, v);
+            }
+        }
+        // R — поле штукатурки, G/B — касательная норма кромки скола. Нормаль
+        // считается здесь, а не в шейдере: иначе на каждый фрагмент уходило
+        // бы ещё четыре выборки текстуры ради тонкой фаски облома.
+        BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                double left = field[y][Math.floorMod(x - 1, size)];
+                double right = field[y][Math.floorMod(x + 1, size)];
+                double up = field[Math.floorMod(y - 1, size)][x];
+                double down = field[Math.floorMod(y + 1, size)][x];
+                double nx = -(right - left) * 0.5d * DAMAGE_EDGE_SLOPE;
+                double ny = -(down - up) * 0.5d * DAMAGE_EDGE_SLOPE;
+                double length = Math.sqrt(nx * nx + ny * ny + 1d);
+                int r = channel(field[y][x]);
+                int g = channel(0.5d + 0.5d * nx / length);
+                int b = channel(0.5d + 0.5d * ny / length);
+                image.setRGB(x, y, 0xFF000000 | (r << 16) | (g << 8) | b);
+            }
+        }
+        return image;
+    }
+
+    private static double damageFieldAt(double u, double v) {
+        double coarse = fbm(u, v, 4, 5, 11);
+        double mid = fbm(u, v, 11, 4, 23);
+        double fine = fbm(u, v, 31, 3, 37);
+        double field = 0.50d * coarse + 0.32d * mid + 0.18d * fine;
+        // Расширяем контраст: без этого облачная середина даёт вялые сколы.
+        return 0.5d + (field - 0.5d) * 1.55d;
+    }
+
+    private static double fbm(double u, double v, int baseCells, int octaves, int seed) {
+        double sum = 0d;
+        double amplitude = 0.5d;
+        double total = 0d;
+        int cells = baseCells;
+        for (int octave = 0; octave < octaves; octave++) {
+            sum += amplitude * tileNoise(u, v, cells, seed + octave * 101);
+            total += amplitude;
+            amplitude *= 0.5d;
+            cells *= 2;
+        }
+        return sum / total;
+    }
+
+    /** Периодический value-noise: решётка замыкается по обеим осям. */
+    private static double tileNoise(double u, double v, int cells, int seed) {
+        double x = u * cells;
+        double y = v * cells;
+        int x0 = (int) Math.floor(x);
+        int y0 = (int) Math.floor(y);
+        double fx = fade(x - x0);
+        double fy = fade(y - y0);
+        int x1 = Math.floorMod(x0 + 1, cells);
+        int y1 = Math.floorMod(y0 + 1, cells);
+        x0 = Math.floorMod(x0, cells);
+        y0 = Math.floorMod(y0, cells);
+        double n00 = latticeHash(x0, y0, seed);
+        double n10 = latticeHash(x1, y0, seed);
+        double n01 = latticeHash(x0, y1, seed);
+        double n11 = latticeHash(x1, y1, seed);
+        return (n00 + (n10 - n00) * fx) * (1d - fy)
+                + (n01 + (n11 - n01) * fx) * fy;
+    }
+
+    private static double latticeHash(int a, int b, int seed) {
+        double value = Math.sin(a * 127.1d + b * 311.7d + seed * 74.7d) * 43758.5453d;
+        return value - Math.floor(value);
+    }
+
+    private static double fade(double t) {
+        return t * t * (3d - 2d * t);
     }
 
     private static BufferedImage wood(double base, double grainStrength) {
@@ -554,8 +692,12 @@ final class Textures implements AutoCloseable {
     }
 
     private static int gray(double value) {
-        int channel = (int) Math.round(clamp01(value) * 255d);
+        int channel = channel(value);
         return 0xFF000000 | (channel << 16) | (channel << 8) | channel;
+    }
+
+    private static int channel(double value) {
+        return (int) Math.round(clamp01(value) * 255d);
     }
 
     private static double noise(double u, double v) {

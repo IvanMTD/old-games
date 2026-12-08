@@ -53,6 +53,19 @@ public final class GlRenderer implements Renderer, UiRenderer {
      * соотношение рельефа, а множитель делает его заметнее на стенах и полу.
      */
     private static final float PARALLAX_DEPTH = 2.5f;
+    /** Шаг UV самой штукатурки: у гладкой поверхности нет физической единицы. */
+    static final float PLASTER_UV_PER_UNIT = 0.55f;
+    /**
+     * Шаг UV маски облупившейся штукатурки. Период 11 мировых единиц (3,3 м):
+     * сколы крупные и читаемые, а повтор карты на стене не бросается в глаза.
+     */
+    static final float DAMAGE_UV_PER_UNIT = 0.09f;
+    /**
+     * Порог маски штукатурки: тайл облупившейся поверхности открывает кирпич
+     * примерно на четверть площади, чтобы штукатурка оставалась основным
+     * покрытием. Ниже по стене порог плавно растёт — у пола она обсыпается чаще.
+     */
+    static final float DAMAGE_THRESHOLD = 0.39f;
 
     private static final String VERTEX_3D = """
             #version 330 core
@@ -111,10 +124,20 @@ public final class GlRenderer implements Renderer, UiRenderer {
             uniform float uHasHeight;
             uniform float uHasEnv;
             uniform float uEnvMip;
+            uniform float uComposite;
+            uniform float uPlasterScale;
+            uniform float uDamageScale;
+            uniform float uDamageThreshold;
             uniform sampler2D uAlbedo;
             uniform sampler2D uNormalMap;
             uniform sampler2D uRoughMap;
             uniform sampler2D uHeightMap;
+            uniform sampler2D uAoMap;
+            uniform sampler2D uBrickAlbedo;
+            uniform sampler2D uBrickNormalMap;
+            uniform sampler2D uBrickRoughMap;
+            uniform sampler2D uBrickHeightMap;
+            uniform sampler2D uDamageMap;
             uniform sampler2D uEnvMap;
             uniform sampler2D uShadowMap;
             uniform vec2 uShadowTexel;
@@ -147,6 +170,71 @@ public final class GlRenderer implements Renderer, UiRenderer {
 
             vec3 normalAt(vec2 uv) {
                 return texture(uNormalMap, uv).xyz * 2.0 - 1.0;
+            }
+
+            /**
+             * Маска облупившейся штукатурки: R — поле покрытия, G/B —
+             * касательная норма кромки скола (посчитана при генерации карты).
+             * У пола порог чуть ниже, поэтому штукатурка обсыпается чаще.
+             */
+            vec3 damageAt(vec2 damageUv) {
+                return texture(uDamageMap, damageUv).rgb;
+            }
+
+            float plasterCoverage(float field) {
+                float threshold = uDamageThreshold
+                        + (1.0 - smoothstep(-1.7, 2.5, vWorld.y)) * 0.025;
+                return smoothstep(threshold - 0.012, threshold + 0.012, field);
+            }
+
+            vec2 parallaxShift(vec2 uv, vec2 viewTangent, float viewNormal,
+                               float height) {
+                if (uHasHeight < 0.5 || uParallax <= 0.0) {
+                    return uv;
+                }
+                return uv - viewTangent
+                        * (height * uParallax / max(abs(viewNormal), 0.25));
+            }
+
+            struct Composite {
+                vec3 albedo;
+                float rough;
+                vec3 normal;
+                float ao;
+                float edge;
+            };
+
+            /** Один трипланарный слой: кирпич под штукатуркой и её обломы. */
+            Composite compositeSample(vec2 brickUv, vec2 plasterUv, vec2 damageUv,
+                                      vec2 viewTangent, float viewNormal) {
+                vec3 damage = damageAt(damageUv);
+                float cover = plasterCoverage(damage.r);
+                // Штукатурка лежит слоем поверх кладки: 0.55 — её толщина в
+                // единицах height-карты, поэтому облом читается как рельеф.
+                float height = mix(texture(uBrickHeightMap, brickUv).r,
+                        texture(uHeightMap, plasterUv).r + 0.55, cover);
+                brickUv = parallaxShift(brickUv, viewTangent, viewNormal, height);
+                plasterUv = parallaxShift(plasterUv, viewTangent, viewNormal, height);
+
+                Composite result;
+                result.albedo = mix(texture(uBrickAlbedo, brickUv).rgb,
+                        texture(uAlbedo, plasterUv).rgb, cover);
+                result.rough = mix(texture(uBrickRoughMap, brickUv).r,
+                        texture(uRoughMap, plasterUv).r, cover);
+                vec3 brickNormal = texture(uBrickNormalMap, brickUv).xyz * 2.0 - 1.0;
+                vec3 plasterNormal = texture(uNormalMap, plasterUv).xyz * 2.0 - 1.0;
+                result.normal = mix(brickNormal, plasterNormal, cover);
+                result.ao = mix(1.0, texture(uAoMap, plasterUv).r, cover);
+                // Кромка скола: тёмная полоса и фаска нормали, иначе облом
+                // штукатурки выглядит наклейкой, а не отбитым слоем.
+                result.edge = 1.0 - abs(cover * 2.0 - 1.0);
+                vec2 bevel = (damage.gb - 0.5) * 2.0;
+                float bevelZ = sqrt(max(1.0 - dot(bevel, bevel), 0.0));
+                result.normal = normalize(mix(result.normal, vec3(bevel, bevelZ),
+                        result.edge * 0.75));
+                result.albedo *= 1.0 - 0.38 * result.edge;
+                result.rough = clamp(result.rough + 0.25 * result.edge, 0.04, 1.0);
+                return result;
             }
 
             float distributionGgx(float noH, float alpha) {
@@ -223,6 +311,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 vec3 albedo;
                 vec3 normal;
                 float rough;
+                float ao = 1.0;
 
                 if (uUseUv > 0.5) {
                     albedo = texture(uAlbedo, vUv).rgb * uColor;
@@ -232,31 +321,67 @@ public final class GlRenderer implements Renderer, UiRenderer {
                     vec3 weight = pow(abs(baseNormal), vec3(4.0));
                     weight /= max(weight.x + weight.y + weight.z, 1e-4);
                     float scale = uTexScale;
-                    vec2 uvx = parallaxUv(vWorld.zy * scale,
-                            vec2(viewDir.z, viewDir.y), viewDir.x);
-                    vec2 uvy = parallaxUv(vWorld.xz * scale,
-                            vec2(viewDir.x, viewDir.z), viewDir.y);
-                    vec2 uvz = parallaxUv(vWorld.xy * scale,
-                            vec2(viewDir.x, viewDir.y), viewDir.z);
 
-                    albedo = texture(uAlbedo, uvx).rgb * weight.x
-                            + texture(uAlbedo, uvy).rgb * weight.y
-                            + texture(uAlbedo, uvz).rgb * weight.z;
-                    rough = roughnessAt(uvx) * weight.x
-                            + roughnessAt(uvy) * weight.y
-                            + roughnessAt(uvz) * weight.z;
+                    if (uComposite > 0.5) {
+                        float plasterScale = uPlasterScale;
+                        float damageScale = uDamageScale;
+                        Composite sx = compositeSample(
+                                vWorld.zy * scale, vWorld.zy * plasterScale,
+                                vWorld.zy * damageScale,
+                                vec2(viewDir.z, viewDir.y), viewDir.x);
+                        Composite sy = compositeSample(
+                                vWorld.xz * scale, vWorld.xz * plasterScale,
+                                vWorld.xz * damageScale,
+                                vec2(viewDir.x, viewDir.z), viewDir.y);
+                        Composite sz = compositeSample(
+                                vWorld.xy * scale, vWorld.xy * plasterScale,
+                                vWorld.xy * damageScale,
+                                vec2(viewDir.x, viewDir.y), viewDir.z);
 
-                    vec3 tx = normalAt(uvx);
-                    vec3 ty = normalAt(uvy);
-                    vec3 tz = normalAt(uvz);
-                    vec3 nx = vec3(tx.z * sign(baseNormal.x), tx.y, tx.x);
-                    vec3 ny = vec3(ty.x, ty.z * sign(baseNormal.y), ty.y);
-                    vec3 nz = vec3(tz.x, tz.y, tz.z * sign(baseNormal.z));
-                    vec3 detail = nx * weight.x + ny * weight.y + nz * weight.z;
-                    normal = uHasNormal > 0.5
-                            ? normalize(mix(baseNormal, detail, 0.85))
-                            : baseNormal;
-                    albedo *= uColor;
+                        albedo = sx.albedo * weight.x + sy.albedo * weight.y
+                                + sz.albedo * weight.z;
+                        rough = sx.rough * weight.x + sy.rough * weight.y
+                                + sz.rough * weight.z;
+                        ao = sx.ao * weight.x + sy.ao * weight.y + sz.ao * weight.z;
+
+                        vec3 nx = vec3(sx.normal.z * sign(baseNormal.x),
+                                sx.normal.y, sx.normal.x);
+                        vec3 ny = vec3(sy.normal.x, sy.normal.z * sign(baseNormal.y),
+                                sy.normal.y);
+                        vec3 nz = vec3(sz.normal.x, sz.normal.y,
+                                sz.normal.z * sign(baseNormal.z));
+                        vec3 detail = nx * weight.x + ny * weight.y + nz * weight.z;
+                        normal = uHasNormal > 0.5
+                                ? normalize(mix(baseNormal, detail, 0.85))
+                                : baseNormal;
+                        albedo *= uColor;
+                    } else {
+                        vec2 uvx = parallaxUv(vWorld.zy * scale,
+                                vec2(viewDir.z, viewDir.y), viewDir.x);
+                        vec2 uvy = parallaxUv(vWorld.xz * scale,
+                                vec2(viewDir.x, viewDir.z), viewDir.y);
+                        vec2 uvz = parallaxUv(vWorld.xy * scale,
+                                vec2(viewDir.x, viewDir.y), viewDir.z);
+
+                        albedo = texture(uAlbedo, uvx).rgb * weight.x
+                                + texture(uAlbedo, uvy).rgb * weight.y
+                                + texture(uAlbedo, uvz).rgb * weight.z;
+                        rough = roughnessAt(uvx) * weight.x
+                                + roughnessAt(uvy) * weight.y
+                                + roughnessAt(uvz) * weight.z;
+
+                        vec3 tx = normalAt(uvx);
+                        vec3 ty = normalAt(uvy);
+                        vec3 tz = normalAt(uvz);
+                        vec3 nx = vec3(tx.z * sign(baseNormal.x), tx.y, tx.x);
+                        vec3 ny = vec3(ty.x, ty.z * sign(baseNormal.y), ty.y);
+                        vec3 nz = vec3(tz.x, tz.y, tz.z * sign(baseNormal.z));
+                        vec3 detail = nx * weight.x + ny * weight.y + nz * weight.z;
+                        normal = uHasNormal > 0.5
+                                ? normalize(mix(baseNormal, detail, 0.85))
+                                : baseNormal;
+                        albedo *= uColor;
+                    }
                 } else {
                     albedo = uColor;
                     normal = baseNormal;
@@ -297,10 +422,10 @@ public final class GlRenderer implements Renderer, UiRenderer {
                     vec3 reflected = textureLod(uEnvMap, envUv(reflection),
                             rough * uEnvMip).rgb;
                     vec3 f = fresnelRough(noV, f0, rough);
-                    color += albedo * irradiance * 0.26;
+                    color += albedo * irradiance * 0.26 * ao;
                     color += reflected * f * (1.0 - rough * 0.6) * 0.9;
                 }
-                color += uAmbient * albedo;
+                color += uAmbient * albedo * ao;
                 color += uColor * uEmissive;
 
                 float cameraDistance = length(uCameraPos - vWorld);
@@ -519,8 +644,11 @@ public final class GlRenderer implements Renderer, UiRenderer {
         cacheUniforms(program3d, uniforms3d, "uProj", "uView", "uModel", "uLightVP",
                 "uColor", "uEmissive", "uTexScale", "uRoughness", "uMetallic",
                 "uParallax", "uUseUv", "uHasNormal", "uHasRough", "uHasHeight",
-                "uHasEnv", "uEnvMip", "uAlbedo", "uNormalMap", "uRoughMap",
-                "uHeightMap", "uEnvMap", "uShadowMap", "uShadowTexel", "uSunDir",
+                "uHasEnv", "uEnvMip", "uComposite", "uPlasterScale", "uDamageScale",
+                "uDamageThreshold", "uAlbedo", "uNormalMap", "uRoughMap",
+                "uHeightMap", "uAoMap", "uBrickAlbedo", "uBrickNormalMap",
+                "uBrickRoughMap", "uBrickHeightMap", "uDamageMap",
+                "uEnvMap", "uShadowMap", "uShadowTexel", "uSunDir",
                 "uSunColor", "uAmbient", "uCameraPos", "uFogColor", "uFogDensity",
                 "uPointPos", "uPointColor", "uPointRadius", "uSkinned", "uBones[0]");
         cacheUniforms(programDepth, uniformsDepth, "uLightVP", "uModel",
@@ -1035,6 +1163,15 @@ public final class GlRenderer implements Renderer, UiRenderer {
         GL20.glUniform1i(uniforms3d.get("uRoughMap"), 3);
         GL20.glUniform1i(uniforms3d.get("uHeightMap"), 4);
         GL20.glUniform1i(uniforms3d.get("uEnvMap"), 5);
+        GL20.glUniform1i(uniforms3d.get("uBrickAlbedo"), 6);
+        GL20.glUniform1i(uniforms3d.get("uBrickNormalMap"), 7);
+        GL20.glUniform1i(uniforms3d.get("uBrickRoughMap"), 8);
+        GL20.glUniform1i(uniforms3d.get("uBrickHeightMap"), 9);
+        GL20.glUniform1i(uniforms3d.get("uDamageMap"), 10);
+        GL20.glUniform1i(uniforms3d.get("uAoMap"), 11);
+        GL20.glUniform1f(uniforms3d.get("uPlasterScale"), PLASTER_UV_PER_UNIT);
+        GL20.glUniform1f(uniforms3d.get("uDamageScale"), DAMAGE_UV_PER_UNIT);
+        GL20.glUniform1f(uniforms3d.get("uDamageThreshold"), DAMAGE_THRESHOLD);
         GL20.glUniform1f(uniforms3d.get("uHasEnv"),
                 textures.envMap() != 0 && lighting.environmentEnabled() ? 1f : 0f);
         GL20.glUniform1f(uniforms3d.get("uEnvMip"),
@@ -1098,10 +1235,18 @@ public final class GlRenderer implements Renderer, UiRenderer {
             GL20.glUniform1f(uniforms3d.get("uHasRough"), pbr ? 1f : 0f);
             GL20.glUniform1f(uniforms3d.get("uHasHeight"),
                     pbr && parallax(command.material) > 0f ? 1f : 0f);
+            GL20.glUniform1f(uniforms3d.get("uComposite"),
+                    command.material == Material.PLASTER ? 1f : 0f);
             bindTexture(GL13.GL_TEXTURE0, textures.id(command.material));
             bindTexture(GL13.GL_TEXTURE2, textures.normal(command.material));
             bindTexture(GL13.GL_TEXTURE3, textures.roughness(command.material));
             bindTexture(GL13.GL_TEXTURE4, textures.height(command.material));
+            bindTexture(GL13.GL_TEXTURE6, textures.brickAlbedo());
+            bindTexture(GL13.GL_TEXTURE7, textures.brickNormal());
+            bindTexture(GL13.GL_TEXTURE8, textures.brickRoughness());
+            bindTexture(GL13.GL_TEXTURE9, textures.brickHeight());
+            bindTexture(GL13.GL_TEXTURE10, textures.damage());
+            bindTexture(GL13.GL_TEXTURE11, textures.ao(command.material));
             Mesh mesh = mesh(command.kind);
             mesh.bind();
             GL11.glDrawElements(GL11.GL_TRIANGLES, mesh.indexCount,
@@ -1269,11 +1414,12 @@ public final class GlRenderer implements Renderer, UiRenderer {
      */
     static float textureScale(Material material) {
         return switch (material) {
-            case STONE, STONE_DARK -> WorldScale.textureUvPerUnit(
+            // У штукатурки UV — это шаг кладки: обнажившийся кирпич обязан
+            // совпадать по размеру с кирпичом стен STONE.
+            case STONE, STONE_DARK, PLASTER -> WorldScale.textureUvPerUnit(
                     WorldScale.BRICK_LENGTH_METERS, WorldScale.STONE_BRICKS_PER_TILE);
             case FLOOR -> WorldScale.textureUvPerUnit(
                     WorldScale.FLOOR_STONE_METERS, WorldScale.FLOOR_STONES_PER_TILE);
-            case PLASTER -> 0.50f;
             case WOOD, WOOD_DARK -> WorldScale.textureUvPerUnit(
                     WorldScale.PLANK_WIDTH_METERS, WorldScale.WOOD_PLANKS_PER_TILE);
             case METAL -> 0.90f;
