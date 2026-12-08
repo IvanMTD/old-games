@@ -107,7 +107,8 @@ offset-parallax), окружение — CC0 HDRI. Мир собран в еди
 [docs/screenshots/candelabra](docs/screenshots/candelabra/README.md) и
 [docs/screenshots/gnome-reference](docs/screenshots/gnome-reference/README.md),
 [docs/screenshots/parallax-camera](docs/screenshots/parallax-camera/README.md),
-[docs/screenshots/parallax-strength](docs/screenshots/parallax-strength/README.md);
+[docs/screenshots/parallax-strength](docs/screenshots/parallax-strength/README.md),
+[docs/screenshots/parallax-depth](docs/screenshots/parallax-depth/README.md);
 лицензии — [assets/ATTRIBUTION.md](assets/ATTRIBUTION.md).
 
 ## Что уже есть
