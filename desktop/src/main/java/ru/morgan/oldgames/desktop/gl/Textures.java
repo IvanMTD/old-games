@@ -15,6 +15,8 @@ import java.util.EnumMap;
 import java.util.Map;
 
 import org.lwjgl.BufferUtils;
+import org.lwjgl.opengl.EXTTextureFilterAnisotropic;
+import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL30;
@@ -687,8 +689,28 @@ final class Textures implements AutoCloseable {
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, wrap);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, wrap);
         GL30.glGenerateMipmap(GL11.GL_TEXTURE_2D);
+        applyAnisotropy();
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
         return texture;
+    }
+
+    /**
+     * Анизотропная фильтрация: пол и стены видны почти вдоль поверхности, где
+     * трилинейная фильтрация размазывает кладку в кашу. 8× хватает, чтобы
+     * камни читались, и это заметно дешевле 16×.
+     */
+    private static void applyAnisotropy() {
+        if (!GL.getCapabilities().GL_EXT_texture_filter_anisotropic) {
+            return;
+        }
+        float max = GL11.glGetFloat(
+                EXTTextureFilterAnisotropic.GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT);
+        float anisotropy = Math.min(8f, max);
+        if (anisotropy > 1f) {
+            GL11.glTexParameterf(GL11.GL_TEXTURE_2D,
+                    EXTTextureFilterAnisotropic.GL_TEXTURE_MAX_ANISOTROPY_EXT,
+                    anisotropy);
+        }
     }
 
     private static int gray(double value) {

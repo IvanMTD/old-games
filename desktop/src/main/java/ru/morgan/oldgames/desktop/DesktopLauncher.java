@@ -232,6 +232,16 @@ public final class DesktopLauncher {
             app.screens().render(renderer, 0.5d);
             capture(window, outputDir.resolve("05e-parallax-off.png"));
             app.settings().setParallax(true);
+            // Крупный план каменного пола у канделябра: на косом ракурсе видно,
+            // даёт ли height-карта рельеф или только сдвигает рисунок. Кадры
+            // «с параллаксом» и «без» сняты одной и той же камерой.
+            renderer.setParallaxEnabled(true);
+            captureFloorDetail(app, renderer, window, outputDir,
+                    "05f-floor-detail.png");
+            renderer.setParallaxEnabled(false);
+            captureFloorDetail(app, renderer, window, outputDir,
+                    "05f-floor-detail-off.png");
+            renderer.setParallaxEnabled(true);
             // Кадр через 0,38 с после подачи: мяч отскакивает от правого щита,
             // видны выпад щитом и искры на кромке.
             pumpPlay(app, renderer, manualClock, 23, false);
@@ -279,6 +289,21 @@ public final class DesktopLauncher {
                 window.close();
             }
         }
+    }
+
+    /**
+     * Крупный план каменного пола: проверка рельефа height-карты, а не только
+     * сдвига рисунка. Камера стоит у напольного канделябра — там пол освещён.
+     */
+    private static void captureFloorDetail(App app, GlRenderer renderer,
+                                           DesktopWindow window, Path outputDir,
+                                           String name) {
+        app.hall().camera().set(-10.5f, 0.55f, 14.5f,
+                -11.5f, -1.5f, 9.0f).fov(52f).clip(0.1f, 120f);
+        renderer.beginFrame();
+        app.hall().draw(renderer, app.timeSeconds());
+        renderer.endFrame();
+        capture(window, outputDir.resolve(name));
     }
 
     private static void seedData(H2SaveRepository repository, long profileId) {

@@ -49,12 +49,21 @@ public final class GlRenderer implements Renderer, UiRenderer {
     private static final int MAX_SPRITE_QUADS = 4096;
     private static final int SHADOW_SIZE = 2048;
     /**
-     * Общая глубина offset-parallax: базовые значения материалов задают
-     * соотношение рельефа, а множитель — его силу. 1,2 — чуть больше исходной
-     * глубины: швы кладки и сколы остаются объёмными, но на косых ракурсах
-     * рисунок текстуры не «плывёт»; 2,5 давали слишком сильное искажение.
+     * Рельеф height-карт в мировых единицах: насколько поверхность выступает
+     * над геометрией. Числа взяты из масштаба мира (1 единица = 0,30 м), а не
+     * подобраны «чтобы было заметно»: прежняя глубина пола 0,33 единицы
+     * (10 см) на косом ракурсе уводила рисунок почти на полтора камня, и пол
+     * превращался в кашу.
+     *
+     * <p>Смещение считается по высоте рельефа, поэтому для штукатурки
+     * ({@link #PLASTER_UV_PER_UNIT}) значение задаёт полный размах composite-
+     * высоты, а не слой штукатурки отдельно.</p>
      */
-    private static final float PARALLAX_DEPTH = 1.2f;
+    private static final float STONE_RELIEF = 0.055f;
+    private static final float FLOOR_RELIEF = 0.12f;
+    private static final float PLASTER_RELIEF = 0.10f;
+    private static final float WOOD_RELIEF = 0.035f;
+    private static final float METAL_RELIEF = 0.02f;
     /** Шаг UV самой штукатурки: у гладкой поверхности нет физической единицы. */
     static final float PLASTER_UV_PER_UNIT = 0.55f;
     /**
@@ -157,13 +166,63 @@ public final class GlRenderer implements Renderer, UiRenderer {
 
             const float PI = 3.14159265;
 
-            vec2 parallaxUv(vec2 uv, vec2 viewTangent, float viewNormal) {
+            const int PARALLAX_STEPS = 6;
+            const int PARALLAX_REFINE = 3;
+            const float PARALLAX_MIN_NORMAL = 0.20;
+            /** Полный размах composite-высоты: кирпич 0…1 плюс слой 0,55. */
+            const float PLASTER_HEIGHT = 1.55;
+
+            /**
+             * Смещение на единицу высоты рельефа: UV уходит в сторону
+             * смотрящего, потому что height-карта светлая там, где поверхность
+             * выступает к камере. Знак здесь принципиален: с обратным знаком
+             * выпуклые камни и кирпичи читаются как впадины, и кажется, будто
+             * камера смотрит с противоположной стороны.
+             */
+            vec2 parallaxDirection(vec2 viewTangent, float viewNormal) {
+                return viewTangent
+                        * (uParallax / max(abs(viewNormal), PARALLAX_MIN_NORMAL));
+            }
+
+            /**
+             * Parallax occlusion: луч идёт от вершины рельефа к основанию и
+             * останавливается на первом пересечении с height-картой. Один шаг
+             * offset-parallax не даёт перекрытия, поэтому на косых ракурсах
+             * текстура «плывёт» целым рисунком вместо того, чтобы показывать
+             * боковые грани камней.
+             */
+            vec2 parallaxUv(vec2 uv, vec2 viewTangent, float viewNormal,
+                            float uvScale) {
                 if (uHasHeight < 0.5 || uParallax <= 0.0) {
                     return uv;
                 }
-                float height = texture(uHeightMap, uv).r;
-                return uv - viewTangent
-                        * (height * uParallax / max(abs(viewNormal), 0.25));
+                vec2 shift = parallaxDirection(viewTangent, viewNormal) * uvScale;
+                float layer = 1.0;
+                float stepSize = 1.0 / float(PARALLAX_STEPS);
+                vec2 pos = uv + shift;
+                for (int i = 0; i < PARALLAX_STEPS; i++) {
+                    if (texture(uHeightMap, pos).r >= layer) {
+                        // Между предыдущим слоем (луч ещё над поверхностью) и
+                        // текущим (уже под ней) уточняем точку пересечения.
+                        float above = layer + stepSize;
+                        vec2 abovePos = pos + shift * stepSize;
+                        for (int r = 0; r < PARALLAX_REFINE; r++) {
+                            float middle = (above + layer) * 0.5;
+                            vec2 middlePos = (abovePos + pos) * 0.5;
+                            if (texture(uHeightMap, middlePos).r >= middle) {
+                                layer = middle;
+                                pos = middlePos;
+                            } else {
+                                above = middle;
+                                abovePos = middlePos;
+                            }
+                        }
+                        return pos;
+                    }
+                    pos -= shift * stepSize;
+                    layer -= stepSize;
+                }
+                return uv;
             }
 
             float roughnessAt(vec2 uv) {
@@ -189,15 +248,6 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 return smoothstep(threshold - 0.012, threshold + 0.012, field);
             }
 
-            vec2 parallaxShift(vec2 uv, vec2 viewTangent, float viewNormal,
-                               float height) {
-                if (uHasHeight < 0.5 || uParallax <= 0.0) {
-                    return uv;
-                }
-                return uv - viewTangent
-                        * (height * uParallax / max(abs(viewNormal), 0.25));
-            }
-
             struct Composite {
                 vec3 albedo;
                 float rough;
@@ -206,27 +256,86 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 float edge;
             };
 
-            /** Один трипланарный слой: кирпич под штукатуркой и её обломы. */
+            /**
+             * Один трипланарный слой: кирпич под штукатуркой и её обломы.
+             * Слои лежат в разных UV-масштабах (кладка, штукатурка, маска
+             * сколов), поэтому смещение задаётся в мировых единицах и лишь
+             * затем переводится в UV каждого слоя — иначе кирпич уезжает
+             * относительно штукатурки и кромка скола рассыпается.
+             */
             Composite compositeSample(vec2 brickUv, vec2 plasterUv, vec2 damageUv,
-                                      vec2 viewTangent, float viewNormal) {
-                vec3 damage = damageAt(damageUv);
-                float cover = plasterCoverage(damage.r);
+                                      vec2 viewTangent, float viewNormal,
+                                      float brickScale) {
+                vec2 shift = parallaxDirection(viewTangent, viewNormal);
                 // Штукатурка лежит слоем поверх кладки: 0.55 — её толщина в
                 // единицах height-карты, поэтому облом читается как рельеф.
-                float height = mix(texture(uBrickHeightMap, brickUv).r,
-                        texture(uHeightMap, plasterUv).r + 0.55, cover);
-                brickUv = parallaxShift(brickUv, viewTangent, viewNormal, height);
-                plasterUv = parallaxShift(plasterUv, viewTangent, viewNormal, height);
+                float cover = plasterCoverage(damageAt(damageUv).r);
+                float layer = 0.0;
+                vec2 brickPos = brickUv;
+                vec2 plasterPos = plasterUv;
+                if (uHasHeight > 0.5 && uParallax > 0.0) {
+                    vec2 brickShift = shift * brickScale;
+                    vec2 plasterShift = shift * uPlasterScale;
+                    float stepSize = 1.0 / float(PARALLAX_STEPS);
+                    layer = 1.0;
+                    brickPos = brickUv + brickShift;
+                    plasterPos = plasterUv + plasterShift;
+                    bool hit = false;
+                    for (int i = 0; i < PARALLAX_STEPS; i++) {
+                        float height = mix(
+                                texture(uBrickHeightMap, brickPos).r,
+                                texture(uHeightMap, plasterPos).r + 0.55,
+                                cover) / PLASTER_HEIGHT;
+                        if (height >= layer) {
+                            hit = true;
+                            break;
+                        }
+                        brickPos -= brickShift * stepSize;
+                        plasterPos -= plasterShift * stepSize;
+                        layer -= stepSize;
+                    }
+                    if (hit) {
+                        float above = layer + stepSize;
+                        vec2 aboveBrick = brickPos + brickShift * stepSize;
+                        vec2 abovePlaster = plasterPos + plasterShift * stepSize;
+                        for (int r = 0; r < PARALLAX_REFINE; r++) {
+                            float middle = (above + layer) * 0.5;
+                            vec2 middleBrick = (aboveBrick + brickPos) * 0.5;
+                            vec2 middlePlaster = (abovePlaster + plasterPos) * 0.5;
+                            float height = mix(
+                                    texture(uBrickHeightMap, middleBrick).r,
+                                    texture(uHeightMap, middlePlaster).r + 0.55,
+                                    cover) / PLASTER_HEIGHT;
+                            if (height >= middle) {
+                                layer = middle;
+                                brickPos = middleBrick;
+                                plasterPos = middlePlaster;
+                            } else {
+                                above = middle;
+                                aboveBrick = middleBrick;
+                                abovePlaster = middlePlaster;
+                            }
+                        }
+                    } else {
+                        layer = 0.0;
+                        brickPos = brickUv;
+                        plasterPos = plasterUv;
+                    }
+                }
+                // Маску сколов сдвигаем на ту же глубину, что и слои: кромка
+                // облома должна открывать кирпич там, где его реально видно.
+                vec3 damage = damageAt(damageUv + shift * uDamageScale * layer);
+                cover = plasterCoverage(damage.r);
 
                 Composite result;
-                result.albedo = mix(texture(uBrickAlbedo, brickUv).rgb,
-                        texture(uAlbedo, plasterUv).rgb, cover);
-                result.rough = mix(texture(uBrickRoughMap, brickUv).r,
-                        texture(uRoughMap, plasterUv).r, cover);
-                vec3 brickNormal = texture(uBrickNormalMap, brickUv).xyz * 2.0 - 1.0;
-                vec3 plasterNormal = texture(uNormalMap, plasterUv).xyz * 2.0 - 1.0;
+                result.albedo = mix(texture(uBrickAlbedo, brickPos).rgb,
+                        texture(uAlbedo, plasterPos).rgb, cover);
+                result.rough = mix(texture(uBrickRoughMap, brickPos).r,
+                        texture(uRoughMap, plasterPos).r, cover);
+                vec3 brickNormal = texture(uBrickNormalMap, brickPos).xyz * 2.0 - 1.0;
+                vec3 plasterNormal = texture(uNormalMap, plasterPos).xyz * 2.0 - 1.0;
                 result.normal = mix(brickNormal, plasterNormal, cover);
-                result.ao = mix(1.0, texture(uAoMap, plasterUv).r, cover);
+                result.ao = mix(1.0, texture(uAoMap, plasterPos).r, cover);
                 // Кромка скола: тёмная полоса и фаска нормали, иначе облом
                 // штукатурки выглядит наклейкой, а не отбитым слоем.
                 result.edge = 1.0 - abs(cover * 2.0 - 1.0);
@@ -237,6 +346,37 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 result.albedo *= 1.0 - 0.38 * result.edge;
                 result.rough = clamp(result.rough + 0.25 * result.edge, 0.04, 1.0);
                 return result;
+            }
+
+            /** Один слой PBR-материала без штукатурки. */
+            Composite simpleSample(vec2 uv, vec2 viewTangent, float viewNormal,
+                                   float uvScale) {
+                vec2 pos = parallaxUv(uv, viewTangent, viewNormal, uvScale);
+                Composite result;
+                result.albedo = texture(uAlbedo, pos).rgb;
+                result.rough = roughnessAt(pos);
+                result.normal = normalAt(pos);
+                result.ao = 1.0;
+                result.edge = 0.0;
+                return result;
+            }
+
+            /**
+             * Трипланарная выборка. Нулевые оси пропускаются: у стен и пола
+             * вес одной проекции равен единице, и шагать height-карту трижды
+             * незачем — это главный расход параллакса.
+             */
+            Composite sampleSurface(vec2 uv, vec2 plasterUv, vec2 damageUv,
+                                    vec2 viewTangent, float viewNormal,
+                                    float uvScale, float weight) {
+                if (weight <= 0.002) {
+                    return Composite(vec3(0.0), 0.0, vec3(0.0), 0.0, 0.0);
+                }
+                if (uComposite > 0.5) {
+                    return compositeSample(uv, plasterUv, damageUv, viewTangent,
+                            viewNormal, uvScale);
+                }
+                return simpleSample(uv, viewTangent, viewNormal, uvScale);
             }
 
             float distributionGgx(float noH, float alpha) {
@@ -324,66 +464,38 @@ public final class GlRenderer implements Renderer, UiRenderer {
                     weight /= max(weight.x + weight.y + weight.z, 1e-4);
                     float scale = uTexScale;
 
-                    if (uComposite > 0.5) {
-                        float plasterScale = uPlasterScale;
-                        float damageScale = uDamageScale;
-                        Composite sx = compositeSample(
-                                vWorld.zy * scale, vWorld.zy * plasterScale,
-                                vWorld.zy * damageScale,
-                                vec2(viewDir.z, viewDir.y), viewDir.x);
-                        Composite sy = compositeSample(
-                                vWorld.xz * scale, vWorld.xz * plasterScale,
-                                vWorld.xz * damageScale,
-                                vec2(viewDir.x, viewDir.z), viewDir.y);
-                        Composite sz = compositeSample(
-                                vWorld.xy * scale, vWorld.xy * plasterScale,
-                                vWorld.xy * damageScale,
-                                vec2(viewDir.x, viewDir.y), viewDir.z);
+                    Composite sx = sampleSurface(
+                            vWorld.zy * scale, vWorld.zy * uPlasterScale,
+                            vWorld.zy * uDamageScale,
+                            vec2(viewDir.z, viewDir.y), viewDir.x, scale,
+                            weight.x);
+                    Composite sy = sampleSurface(
+                            vWorld.xz * scale, vWorld.xz * uPlasterScale,
+                            vWorld.xz * uDamageScale,
+                            vec2(viewDir.x, viewDir.z), viewDir.y, scale,
+                            weight.y);
+                    Composite sz = sampleSurface(
+                            vWorld.xy * scale, vWorld.xy * uPlasterScale,
+                            vWorld.xy * uDamageScale,
+                            vec2(viewDir.x, viewDir.y), viewDir.z, scale,
+                            weight.z);
 
-                        albedo = sx.albedo * weight.x + sy.albedo * weight.y
-                                + sz.albedo * weight.z;
-                        rough = sx.rough * weight.x + sy.rough * weight.y
-                                + sz.rough * weight.z;
-                        ao = sx.ao * weight.x + sy.ao * weight.y + sz.ao * weight.z;
+                    albedo = (sx.albedo * weight.x + sy.albedo * weight.y
+                            + sz.albedo * weight.z) * uColor;
+                    rough = sx.rough * weight.x + sy.rough * weight.y
+                            + sz.rough * weight.z;
+                    ao = sx.ao * weight.x + sy.ao * weight.y + sz.ao * weight.z;
 
-                        vec3 nx = vec3(sx.normal.z * sign(baseNormal.x),
-                                sx.normal.y, sx.normal.x);
-                        vec3 ny = vec3(sy.normal.x, sy.normal.z * sign(baseNormal.y),
-                                sy.normal.y);
-                        vec3 nz = vec3(sz.normal.x, sz.normal.y,
-                                sz.normal.z * sign(baseNormal.z));
-                        vec3 detail = nx * weight.x + ny * weight.y + nz * weight.z;
-                        normal = uHasNormal > 0.5
-                                ? normalize(mix(baseNormal, detail, 0.85))
-                                : baseNormal;
-                        albedo *= uColor;
-                    } else {
-                        vec2 uvx = parallaxUv(vWorld.zy * scale,
-                                vec2(viewDir.z, viewDir.y), viewDir.x);
-                        vec2 uvy = parallaxUv(vWorld.xz * scale,
-                                vec2(viewDir.x, viewDir.z), viewDir.y);
-                        vec2 uvz = parallaxUv(vWorld.xy * scale,
-                                vec2(viewDir.x, viewDir.y), viewDir.z);
-
-                        albedo = texture(uAlbedo, uvx).rgb * weight.x
-                                + texture(uAlbedo, uvy).rgb * weight.y
-                                + texture(uAlbedo, uvz).rgb * weight.z;
-                        rough = roughnessAt(uvx) * weight.x
-                                + roughnessAt(uvy) * weight.y
-                                + roughnessAt(uvz) * weight.z;
-
-                        vec3 tx = normalAt(uvx);
-                        vec3 ty = normalAt(uvy);
-                        vec3 tz = normalAt(uvz);
-                        vec3 nx = vec3(tx.z * sign(baseNormal.x), tx.y, tx.x);
-                        vec3 ny = vec3(ty.x, ty.z * sign(baseNormal.y), ty.y);
-                        vec3 nz = vec3(tz.x, tz.y, tz.z * sign(baseNormal.z));
-                        vec3 detail = nx * weight.x + ny * weight.y + nz * weight.z;
-                        normal = uHasNormal > 0.5
-                                ? normalize(mix(baseNormal, detail, 0.85))
-                                : baseNormal;
-                        albedo *= uColor;
-                    }
+                    vec3 nx = vec3(sx.normal.z * sign(baseNormal.x),
+                            sx.normal.y, sx.normal.x);
+                    vec3 ny = vec3(sy.normal.x, sy.normal.z * sign(baseNormal.y),
+                            sy.normal.y);
+                    vec3 nz = vec3(sz.normal.x, sz.normal.y,
+                            sz.normal.z * sign(baseNormal.z));
+                    vec3 detail = nx * weight.x + ny * weight.y + nz * weight.z;
+                    normal = uHasNormal > 0.5
+                            ? normalize(mix(baseNormal, detail, 0.85))
+                            : baseNormal;
                 } else {
                     albedo = uColor;
                     normal = baseNormal;
@@ -1452,21 +1564,21 @@ public final class GlRenderer implements Renderer, UiRenderer {
     }
 
     /**
-     * Глубина параллакса материала; 0 — материал без height-карты.
+     * Рельеф материала в мировых единицах; 0 — материал без height-карты.
+     * Смещение в UV считает шейдер, умножая рельеф на UV-масштаб слоя.
      */
     private float parallax(Material material) {
         if (!parallaxEnabled) {
             return 0f;
         }
-        float depth = switch (material) {
-            case STONE, STONE_DARK -> 0.045f;
-            case FLOOR -> 0.035f;
-            case PLASTER -> 0.03f;
-            case WOOD, WOOD_DARK -> 0.025f;
-            case METAL, GOLD -> 0.02f;
+        return switch (material) {
+            case STONE, STONE_DARK -> STONE_RELIEF;
+            case FLOOR -> FLOOR_RELIEF;
+            case PLASTER -> PLASTER_RELIEF;
+            case WOOD, WOOD_DARK -> WOOD_RELIEF;
+            case METAL, GOLD -> METAL_RELIEF;
             default -> 0f;
         };
-        return depth * PARALLAX_DEPTH;
     }
 
     private void ensureUiPass() {
