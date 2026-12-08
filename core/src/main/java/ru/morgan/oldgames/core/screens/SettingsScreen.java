@@ -69,6 +69,8 @@ public final class SettingsScreen extends UiScreen {
                     app.settings().setQuality(next);
                     invalidate();
                 });
+        leftY = toggleRow(leftX, leftY, columnWidth, rowHeight, "settings.parallax",
+                app.settings().parallax(), app.settings()::setParallax);
 
         if (twoColumns) {
             rightY = group(rightX, rightY, columnWidth, "settings.interface");

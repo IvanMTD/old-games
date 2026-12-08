@@ -48,6 +48,11 @@ public final class GlRenderer implements Renderer, UiRenderer {
     private static final int MAX_UI_VERTICES = 65_536;
     private static final int MAX_SPRITE_QUADS = 4096;
     private static final int SHADOW_SIZE = 2048;
+    /**
+     * Общая глубина offset-parallax: базовые значения материалов задают
+     * соотношение рельефа, а множитель делает его заметнее на стенах и полу.
+     */
+    private static final float PARALLAX_DEPTH = 2.5f;
 
     private static final String VERTEX_3D = """
             #version 330 core
@@ -501,6 +506,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
     private int uiVertexCount;
     private boolean uiPassActive;
     private boolean sceneFlushed;
+    private boolean parallaxEnabled = true;
 
     public GlRenderer(DesktopWindow window) {
         this.window = window;
@@ -622,6 +628,11 @@ public final class GlRenderer implements Renderer, UiRenderer {
     public void setUiScale(float scale) {
         this.uiScale = Math.max(0.8f, Math.min(1.4f, scale));
         updateMetrics();
+    }
+
+    @Override
+    public void setParallaxEnabled(boolean enabled) {
+        this.parallaxEnabled = enabled;
     }
 
     private void updateMetrics() {
@@ -1292,8 +1303,14 @@ public final class GlRenderer implements Renderer, UiRenderer {
         };
     }
 
-    private static float parallax(Material material) {
-        return switch (material) {
+    /**
+     * Глубина параллакса материала; 0 — материал без height-карты.
+     */
+    private float parallax(Material material) {
+        if (!parallaxEnabled) {
+            return 0f;
+        }
+        float depth = switch (material) {
             case STONE, STONE_DARK -> 0.045f;
             case FLOOR -> 0.035f;
             case PLASTER -> 0.03f;
@@ -1301,6 +1318,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
             case METAL, GOLD -> 0.02f;
             default -> 0f;
         };
+        return depth * PARALLAX_DEPTH;
     }
 
     private void ensureUiPass() {

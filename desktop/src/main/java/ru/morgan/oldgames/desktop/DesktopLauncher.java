@@ -209,6 +209,11 @@ public final class DesktopLauncher {
             // отбивает мяч щитом, а не просто стоит за доской.
             pumpPlay(app, renderer, manualClock, 330, false);
             capture(window, outputDir.resolve("05-pong.png"));
+            // Тот же кадр без параллакса: видно вклад height-карт, а не normal map.
+            app.settings().setParallax(false);
+            app.screens().render(renderer, 0.5d);
+            capture(window, outputDir.resolve("05e-parallax-off.png"));
+            app.settings().setParallax(true);
             // Кадр через 0,38 с после подачи: мяч отскакивает от правого щита,
             // видны выпад щитом и искры на кромке.
             pumpPlay(app, renderer, manualClock, 23, false);
