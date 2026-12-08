@@ -313,7 +313,7 @@ public final class PlayScreen implements Screen {
         float width = ui.width();
         float height = ui.height();
         overlay.add(new UiPanel(new Rect(0f, 0f, width, height), 0xAA080504, 0, 0f));
-        float panelWidth = Math.min(620f, width * 0.7f);
+        float panelWidth = Math.min(680f, width * 0.72f);
         float panelHeight = 280f;
         float x = (width - panelWidth) / 2f;
         float y = (height - panelHeight) / 2f;
@@ -325,11 +325,15 @@ public final class PlayScreen implements Screen {
                 saveError, 18f, app.theme().textSecondary(), TextAlign.CENTER);
         message.setMaxWidth(panelWidth - 48f);
         overlay.add(message);
-        float buttonWidth = (panelWidth - 72f) / 2f;
+        String retryLabel = str("play.saveRetry");
+        String toMenuLabel = str("common.toMenu");
+        float buttonWidth = Math.max((panelWidth - 72f) / 2f,
+                Math.max(UiButton.preferredWidth(ui, retryLabel, UiButton.DEFAULT_TEXT_SIZE),
+                        UiButton.preferredWidth(ui, toMenuLabel, UiButton.DEFAULT_TEXT_SIZE)));
         overlay.add(new UiButton(new Rect(x + 24f, y + panelHeight - 80f, buttonWidth, 50f),
-                str("play.saveRetry"), UiButton.Style.PRIMARY, this::retrySave));
+                retryLabel, UiButton.Style.PRIMARY, this::retrySave));
         overlay.add(new UiButton(new Rect(x + 48f + buttonWidth, y + panelHeight - 80f,
-                buttonWidth, 50f), str("common.toMenu"), UiButton.Style.SECONDARY,
+                buttonWidth, 50f), toMenuLabel, UiButton.Style.SECONDARY,
                 this::goToMenu));
     }
 
@@ -412,24 +416,32 @@ public final class PlayScreen implements Screen {
                     str("play.result.newRecord"), 20f);
         }
 
-        float buttonWidth = (panelWidth - 96f) / 3f;
+        String nextLabel = str("common.next");
+        String repeatLabel = str("common.repeat");
+        String toMenuLabel = str("common.toMenu");
+        float buttonWidth = Math.max((panelWidth - 96f) / 3f,
+                Math.max(UiButton.preferredWidth(ui, nextLabel, UiButton.DEFAULT_TEXT_SIZE),
+                        Math.max(UiButton.preferredWidth(ui, repeatLabel,
+                                        UiButton.DEFAULT_TEXT_SIZE),
+                                UiButton.preferredWidth(ui, toMenuLabel,
+                                        UiButton.DEFAULT_TEXT_SIZE))));
         float buttonY = y + panelHeight - 78f;
         float buttonX = x + 32f;
         if (report.passed()) {
             overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 50f),
-                    str("common.next"), UiButton.Style.PRIMARY, this::nextLevel));
+                    nextLabel, UiButton.Style.PRIMARY, this::nextLevel));
         } else {
             overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 50f),
-                    str("common.repeat"), UiButton.Style.PRIMARY, this::retryAttempt));
+                    repeatLabel, UiButton.Style.PRIMARY, this::retryAttempt));
         }
         buttonX += buttonWidth + 16f;
         if (report.passed() && !report.training()) {
             overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 50f),
-                    str("common.repeat"), UiButton.Style.SECONDARY, this::repeatLevel));
+                    repeatLabel, UiButton.Style.SECONDARY, this::repeatLevel));
         }
         buttonX += buttonWidth + 16f;
         overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 50f),
-                str("common.toMenu"), UiButton.Style.QUIET, this::goToMenu));
+                toMenuLabel, UiButton.Style.QUIET, this::goToMenu));
     }
 
     private void addResultLine(float x, float y, float width, String text, float size) {

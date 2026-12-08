@@ -24,6 +24,7 @@ public abstract class UiScreen implements Screen {
 
     private float lastWidth = -1f;
     private float lastHeight = -1f;
+    private UiRenderer layoutRenderer;
 
     protected UiScreen(App app) {
         this.app = app;
@@ -85,9 +86,25 @@ public abstract class UiScreen implements Screen {
         if (width != lastWidth || height != lastHeight) {
             lastWidth = width;
             lastHeight = height;
+            layoutRenderer = renderer;
             ui.clear();
             layout(width, height);
         }
+    }
+
+    /** Ширина кнопки, при которой подпись помещается без уменьшения кегля. */
+    protected final float buttonWidth(String label, float minWidth) {
+        return Math.max(minWidth, UiButton.preferredWidth(layoutRenderer, label,
+                UiButton.DEFAULT_TEXT_SIZE));
+    }
+
+    /** Общая ширина группы кнопок — по самой длинной подписи. */
+    protected final float uniformButtonWidth(float minWidth, String... labels) {
+        float width = minWidth;
+        for (String label : labels) {
+            width = Math.max(width, buttonWidth(label, 0f));
+        }
+        return width;
     }
 
     protected final String str(String key) {

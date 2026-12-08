@@ -67,8 +67,10 @@ public final class SummaryScreen extends UiScreen {
             label(new Rect(0f, height / 2f, width, 40f),
                     error.isEmpty() ? str("error.load") : error, 22f,
                     app.theme().danger(), TextAlign.CENTER);
-            button(new Rect(width / 2f - 120f, height / 2f + 60f, 240f, 48f),
-                    str("common.toMenu"), UiButton.Style.PRIMARY, this::goToMenu);
+            String toMenuLabel = str("common.toMenu");
+            float toMenuWidth = buttonWidth(toMenuLabel, 240f);
+            button(new Rect((width - toMenuWidth) / 2f, height / 2f + 60f, toMenuWidth, 48f),
+                    toMenuLabel, UiButton.Style.PRIMARY, this::goToMenu);
             return;
         }
 
@@ -123,14 +125,16 @@ public final class SummaryScreen extends UiScreen {
                 format("summary.time", Format.time(summary.run().totalTimeMs())), 20f,
                 app.theme().textSecondary(), TextAlign.RIGHT);
 
-        float buttonWidth = 220f;
+        String againLabel = str("summary.again");
+        String toMenuLabel = str("common.toMenu");
+        float buttonWidth = uniformButtonWidth(220f, againLabel, toMenuLabel);
         float buttonY = height - 76f;
         UiButton again = button(new Rect(width / 2f - buttonWidth - 10f, buttonY,
-                buttonWidth, 52f), str("summary.again"), UiButton.Style.PRIMARY,
+                buttonWidth, 52f), againLabel, UiButton.Style.PRIMARY,
                 this::startAgain);
         again.setEnabled(!startingAgain);
         button(new Rect(width / 2f + 10f, buttonY, buttonWidth, 52f),
-                str("common.toMenu"), UiButton.Style.SECONDARY, this::goToMenu);
+                toMenuLabel, UiButton.Style.SECONDARY, this::goToMenu);
     }
 
     private void startAgain() {

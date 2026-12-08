@@ -61,8 +61,8 @@ public final class ContinueScreen extends UiScreen {
     protected void layout(float width, float height) {
         label(new Rect(0f, 34f, width, 52f), str("continue.title"), 38f,
                 app.theme().textPrimary(), TextAlign.CENTER);
-        button(new Rect(24f, 34f, 140f, 44f), str("common.back"),
-                UiButton.Style.QUIET, () -> app.screens().pop());
+        button(new Rect(24f, 34f, buttonWidth(str("common.back"), 140f), 44f),
+                str("common.back"), UiButton.Style.QUIET, () -> app.screens().pop());
 
         if (loading) {
             label(new Rect(0f, height / 2f, width, 40f), str("common.loading"), 24f,
@@ -77,8 +77,10 @@ public final class ContinueScreen extends UiScreen {
         if (runs.isEmpty()) {
             label(new Rect(0f, height * 0.42f, width, 40f), str("continue.empty"), 26f,
                     app.theme().textSecondary(), TextAlign.CENTER);
-            button(new Rect(width / 2f - 130f, height * 0.52f, 260f, 52f),
-                    str("menu.newGame"), UiButton.Style.PRIMARY,
+            String newGameLabel = str("menu.newGame");
+            float newGameWidth = buttonWidth(newGameLabel, 260f);
+            button(new Rect((width - newGameWidth) / 2f, height * 0.52f, newGameWidth, 52f),
+                    newGameLabel, UiButton.Style.PRIMARY,
                     () -> app.screens().push(new GameSelectScreen(app)));
             return;
         }
@@ -121,14 +123,17 @@ public final class ContinueScreen extends UiScreen {
                 format("continue.date", Format.dateTime(run.updatedAt())), 16f,
                 app.theme().textSecondary(), TextAlign.LEFT);
 
-        float buttonWidth = 120f;
         float buttonHeight = Math.min(44f, height - 20f);
         float buttonY = y + (height - buttonHeight) / 2f;
-        UiButton resume = button(new Rect(x + width - buttonWidth * 2f - 30f, buttonY,
-                buttonWidth, buttonHeight), str("common.resume"), UiButton.Style.PRIMARY,
+        float buttonWidth = uniformButtonWidth(120f,
+                str("common.resume"), str("common.delete"));
+        float deleteX = x + width - buttonWidth - 16f;
+        float resumeX = deleteX - 14f - buttonWidth;
+        UiButton resume = button(new Rect(resumeX, buttonY, buttonWidth, buttonHeight),
+                str("common.resume"), UiButton.Style.PRIMARY,
                 () -> resume(run));
         resume.setEnabled(!actionPending);
-        button(new Rect(x + width - buttonWidth - 16f, buttonY, buttonWidth, buttonHeight),
+        button(new Rect(deleteX, buttonY, buttonWidth, buttonHeight),
                 str("common.delete"), UiButton.Style.DANGER, () -> {
                     confirmDeleteId = run.id();
                     invalidate();
@@ -164,7 +169,8 @@ public final class ContinueScreen extends UiScreen {
         label(new Rect(x + 24f, y + 34f, dialogWidth - 48f, 60f),
                 str("continue.deleteConfirm"), 24f, app.theme().textPrimary(),
                 TextAlign.CENTER);
-        float buttonWidth = (dialogWidth - 72f) / 2f;
+        float buttonWidth = uniformButtonWidth((dialogWidth - 72f) / 2f,
+                str("common.delete"), str("common.cancel"));
         button(new Rect(x + 24f, y + dialogHeight - 80f, buttonWidth, 50f),
                 str("common.delete"), UiButton.Style.DANGER, () -> {
                     long runId = confirmDeleteId;

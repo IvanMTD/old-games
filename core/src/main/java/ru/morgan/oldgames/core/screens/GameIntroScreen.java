@@ -115,12 +115,15 @@ public final class GameIntroScreen extends UiScreen {
                     error, 18f, app.theme().danger(), TextAlign.LEFT);
         }
 
+        String startLabel = active == null ? str("common.start") : str("intro.startNew");
+        String resumeLabel = str("common.resume");
+        String backLabel = str("common.back");
+        float buttonWidth = uniformButtonWidth(210f, startLabel, resumeLabel, backLabel);
         float buttonY = y + panelHeight - 84f;
-        float buttonWidth = 210f;
         float buttonX = x + padding;
         if (implemented) {
             UiButton start = button(new Rect(buttonX, buttonY, buttonWidth, 52f),
-                    active == null ? str("common.start") : str("intro.startNew"),
+                    startLabel,
                     UiButton.Style.PRIMARY, () -> {
                         if (active != null) {
                             confirmRestart = true;
@@ -133,7 +136,7 @@ public final class GameIntroScreen extends UiScreen {
             buttonX += buttonWidth + 14f;
             if (active != null) {
                 UiButton resume = button(new Rect(buttonX, buttonY, buttonWidth, 52f),
-                        str("common.resume"), UiButton.Style.SECONDARY, this::resumeRun);
+                        resumeLabel, UiButton.Style.SECONDARY, this::resumeRun);
                 resume.setEnabled(!actionPending);
                 buttonX += buttonWidth + 14f;
             }
@@ -141,8 +144,8 @@ public final class GameIntroScreen extends UiScreen {
             label(new Rect(buttonX, buttonY + 12f, 280f, 30f), str("select.soon"), 22f,
                     app.theme().textSecondary(), TextAlign.LEFT);
         }
-        button(new Rect(x + panelWidth - padding - 150f, buttonY, 150f, 52f),
-                str("common.back"), UiButton.Style.QUIET, () -> app.screens().pop());
+        button(new Rect(x + panelWidth - padding - buttonWidth, buttonY, buttonWidth, 52f),
+                backLabel, UiButton.Style.QUIET, () -> app.screens().pop());
 
         if (confirmRestart) {
             addConfirmDialog(width, height, str("intro.startConfirm"), () -> {
@@ -196,7 +199,8 @@ public final class GameIntroScreen extends UiScreen {
                 app.theme().gold(), 2f);
         label(new Rect(x + 24f, y + 30f, dialogWidth - 48f, 60f), message, 24f,
                 app.theme().textPrimary(), TextAlign.CENTER);
-        float buttonWidth = (dialogWidth - 72f) / 2f;
+        float buttonWidth = uniformButtonWidth((dialogWidth - 72f) / 2f,
+                str("common.yes"), str("common.cancel"));
         button(new Rect(x + 24f, y + dialogHeight - 80f, buttonWidth, 50f),
                 str("common.yes"), UiButton.Style.DANGER, onYes);
         button(new Rect(x + 48f + buttonWidth, y + dialogHeight - 80f, buttonWidth, 50f),
