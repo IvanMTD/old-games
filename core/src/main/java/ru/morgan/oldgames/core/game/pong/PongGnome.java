@@ -21,6 +21,8 @@ import ru.morgan.oldgames.core.render.WorldScale;
 final class PongGnome {
 
     static final String MODEL_ID = "gnome_guard";
+    /** Блокаут по референсу (T-поза, без рига) — приоритетнее старой модели. */
+    static final String STATIC_MODEL_ID = "dwarf_warrior";
     /**
      * Рост гнома по конвенции мира — 1,50 м ({@link WorldScale}). Он больше не
      * привязан к высоте ракетки: щит по-прежнему совпадает с зоной удара и
@@ -98,11 +100,26 @@ final class PongGnome {
 
         drawShield(renderer, side, paddleZ, shieldRadius, bash, pose.tilt(),
                 charge, power, timeSeconds, phase);
-        if (animated) {
+        if (renderer.hasModel(STATIC_MODEL_ID)) {
+            drawStaticBody(renderer, side, bodyX, baseY, bodyZ, height);
+        } else if (animated) {
             drawAnimatedBody(renderer, side, bodyX, baseY, bodyZ, height, pose);
         } else {
             drawBody(renderer, bodyX, baseY, bodyZ, -side, scale, armReach);
         }
+    }
+
+    /**
+     * Блокаут гнома по референсу: статичная T-поза без клипов. Модель ещё без
+     * скелета, поэтому рисуем её вместо скелетной; когда появится риг — вернём
+     * клипы стойки и удара.
+     */
+    private static void drawStaticBody(Renderer renderer, float side,
+                                       float bodyX, float baseY, float bodyZ,
+                                       float height) {
+        // .mesh смотрит в +Z; поворот на ±90° разворачивает её к центру стола.
+        float yaw = -side * (float) (Math.PI * 0.5d);
+        renderer.drawModel(STATIC_MODEL_ID, bodyX, baseY, bodyZ, yaw, height);
     }
 
     /**
