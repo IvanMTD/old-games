@@ -101,8 +101,9 @@ public interface Renderer {
     }
 
     /**
-     * Экранный (билборд) аддитивный спрайт в мировых координатах.
-     * {@code width}/{@code height} — полный размер в метрах, {@code alpha} — яркость.
+     * Экранный (билборд) спрайт в мировых координатах. {@code width}/{@code height} —
+     * полный размер в метрах, {@code alpha} — яркость. Пламя и ореол складываются
+     * с кадром аддитивно, логотип знамени — обычным альфа-смешиванием.
      */
     default void drawSprite(float cx, float cy, float cz, float width, float height,
                             Sprite sprite, float red, float green, float blue, float alpha) {
