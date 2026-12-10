@@ -4,6 +4,7 @@ import java.util.Locale;
 
 import ru.morgan.oldgames.core.App;
 import ru.morgan.oldgames.core.render.TextAlign;
+import ru.morgan.oldgames.core.render.UiArt;
 import ru.morgan.oldgames.core.screen.UiScreen;
 import ru.morgan.oldgames.core.ui.Rect;
 import ru.morgan.oldgames.core.ui.UiButton;
@@ -33,12 +34,16 @@ public final class SettingsScreen extends UiScreen {
 
     @Override
     protected void layout(float width, float height) {
-        label(new Rect(0f, 30f, width, 52f), str("settings.title"), 38f,
-                app.theme().textPrimary(), TextAlign.CENTER);
-        button(new Rect(24f, 30f, buttonWidth(str("common.back"), 140f), 44f),
-                str("common.back"), UiButton.Style.QUIET, () -> app.screens().pop());
-
+        titleWithIcon(str("settings.title"), 26f, 36f, UiArt.GEAR, width);
+        button(new Rect(24f, 28f, iconButtonWidth(str("common.back"), 170f), 44f),
+                str("common.back"), UiButton.Style.QUIET, () -> app.screens().pop())
+                .setIcon(UiArt.BACK);
         boolean twoColumns = width >= 1100f;
+        // Панель охватывает только настоящие строки настроек, а не пустой низ экрана.
+        float panelHeight = twoColumns ? 500f : height - 140f;
+        panel(new Rect(40f, 92f, width - 80f, panelHeight),
+                app.theme().panelFill(), app.theme().gold(), 1.5f);
+
         float columnWidth = twoColumns ? (width - 160f) / 2f : width - 120f;
         float leftX = 60f;
         float rightX = twoColumns ? width / 2f + 20f : 60f;
@@ -208,11 +213,12 @@ public final class SettingsScreen extends UiScreen {
     }
 
     private void addResetButton(float x, float y, float width) {
-        button(new Rect(x, y, width, 42f), str("settings.reset"),
+        float resetWidth = Math.max(width, iconButtonWidth(str("settings.reset"), width));
+        button(new Rect(x, y, resetWidth, 42f), str("settings.reset"),
                 UiButton.Style.DANGER, () -> {
                     resetConfirm = true;
                     invalidate();
-                });
+                }).setIcon(UiArt.SKULL);
     }
 
     private void addAbout(float x, float y, float width) {
@@ -242,12 +248,12 @@ public final class SettingsScreen extends UiScreen {
                     invalidate();
                     app.runs().clearActive();
                     app.saves().resetProgress(app.profileId());
-                });
+                }).setIcon(UiArt.CHECK);
         button(new Rect(x + 48f + buttonWidth, y + dialogHeight - 80f, buttonWidth, 50f),
                 str("common.cancel"), UiButton.Style.SECONDARY, () -> {
                     resetConfirm = false;
                     invalidate();
-                });
+                }).setIcon(UiArt.CROSS);
     }
 
     @FunctionalInterface

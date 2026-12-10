@@ -3,6 +3,7 @@ package ru.morgan.oldgames.core.ui;
 import java.util.ArrayList;
 import java.util.List;
 
+import ru.morgan.oldgames.core.render.FontFace;
 import ru.morgan.oldgames.core.render.TextAlign;
 import ru.morgan.oldgames.core.render.UiRenderer;
 
@@ -14,6 +15,9 @@ public final class UiLabel extends UiNode {
     private int color;
     private TextAlign align;
     private float maxWidth;
+    private FontFace face = FontFace.BODY;
+    private int shadowColor;
+    private float shadowShift = 2f;
 
     public UiLabel(Rect bounds, String text, float size, int color, TextAlign align) {
         super(bounds);
@@ -35,13 +39,23 @@ public final class UiLabel extends UiNode {
         this.maxWidth = maxWidth;
     }
 
+    public void setFace(FontFace face) {
+        this.face = face;
+    }
+
+    /** Тиснение: тёмная копия текста со сдвигом под основной надписью. */
+    public void setEmboss(int shadowColor, float shadowShift) {
+        this.shadowColor = shadowColor;
+        this.shadowShift = shadowShift;
+    }
+
     @Override
     public void render(UiRenderer ui, Theme theme) {
         if (!visible()) {
             return;
         }
-        List<String> lines = wrap(ui, text, size, maxWidth);
-        float lineHeight = ui.lineHeight(size);
+        List<String> lines = wrap(ui, text, size, maxWidth, face);
+        float lineHeight = ui.lineHeight(size, face);
         float y = bounds().y();
         for (String line : lines) {
             float x = switch (align) {
@@ -49,17 +63,30 @@ public final class UiLabel extends UiNode {
                 case CENTER -> bounds().centerX();
                 case RIGHT -> bounds().x() + bounds().width();
             };
-            ui.text(line, x, y, size, color, align);
+            if (shadowColor != 0) {
+                ui.text(line, x + shadowShift, y + shadowShift, size, shadowColor, align, face);
+            }
+            ui.text(line, x, y, size, color, align, face);
             y += lineHeight;
         }
     }
 
     /** Высота текста с учётом переносов — для ручной раскладки. */
     public float measuredHeight(UiRenderer ui) {
-        return wrap(ui, text, size, maxWidth).size() * ui.lineHeight(size);
+        return wrap(ui, text, size, maxWidth, face).size() * ui.lineHeight(size, face);
     }
 
-    private static List<String> wrap(UiRenderer ui, String source, float size, float maxWidth) {
+    /** Ширина самой длинной строки после переноса. */
+    public float measuredWidth(UiRenderer ui) {
+        float width = 0f;
+        for (String line : wrap(ui, text, size, maxWidth, face)) {
+            width = Math.max(width, ui.textWidth(line, size, face));
+        }
+        return width;
+    }
+
+    private static List<String> wrap(UiRenderer ui, String source, float size, float maxWidth,
+                                     FontFace face) {
         List<String> lines = new ArrayList<>();
         String safe = source == null ? "" : source;
         if (maxWidth <= 0f) {
@@ -77,7 +104,7 @@ public final class UiLabel extends UiNode {
             StringBuilder line = new StringBuilder();
             for (String word : words) {
                 String candidate = line.isEmpty() ? word : line + " " + word;
-                if (!line.isEmpty() && ui.textWidth(candidate, size) > maxWidth) {
+                if (!line.isEmpty() && ui.textWidth(candidate, size, face) > maxWidth) {
                     lines.add(line.toString());
                     line = new StringBuilder(word);
                 } else {

@@ -5,7 +5,9 @@ import java.util.List;
 import ru.morgan.oldgames.core.App;
 import ru.morgan.oldgames.core.progress.LevelRules;
 import ru.morgan.oldgames.core.progress.RunSummary;
+import ru.morgan.oldgames.core.render.FontFace;
 import ru.morgan.oldgames.core.render.TextAlign;
+import ru.morgan.oldgames.core.render.UiArt;
 import ru.morgan.oldgames.core.save.LevelResult;
 import ru.morgan.oldgames.core.save.SaveFailures;
 import ru.morgan.oldgames.core.screen.UiScreen;
@@ -55,8 +57,7 @@ public final class SummaryScreen extends UiScreen {
 
     @Override
     protected void layout(float width, float height) {
-        label(new Rect(0f, 28f, width, 50f), str("summary.title"), 36f,
-                app.theme().textPrimary(), TextAlign.CENTER);
+        titleWithIcon(str("summary.title"), 22f, 36f, UiArt.TROPHY, width);
 
         if (loading) {
             label(new Rect(0f, height / 2f, width, 40f), str("common.loading"), 24f,
@@ -68,15 +69,16 @@ public final class SummaryScreen extends UiScreen {
                     error.isEmpty() ? str("error.load") : error, 22f,
                     app.theme().danger(), TextAlign.CENTER);
             String toMenuLabel = str("common.toMenu");
-            float toMenuWidth = buttonWidth(toMenuLabel, 240f);
+            float toMenuWidth = iconButtonWidth(toMenuLabel, 240f);
             button(new Rect((width - toMenuWidth) / 2f, height / 2f + 60f, toMenuWidth, 48f),
-                    toMenuLabel, UiButton.Style.PRIMARY, this::goToMenu);
+                    toMenuLabel, UiButton.Style.PRIMARY, this::goToMenu)
+                    .setIcon(UiArt.HOME);
             return;
         }
 
         String gameTitle = str("game." + summary.run().gameCode() + ".title");
-        label(new Rect(0f, 78f, width, 32f), gameTitle, 24f,
-                app.theme().gold(), TextAlign.CENTER);
+        label(new Rect(0f, 76f, width, 32f), gameTitle, 24f,
+                app.theme().gold(), TextAlign.CENTER).setFace(FontFace.DISPLAY);
         label(new Rect(0f, 110f, width, 28f), str("summary.completed"), 20f,
                 app.theme().success(), TextAlign.CENTER);
         if (newRecord) {
@@ -130,18 +132,22 @@ public final class SummaryScreen extends UiScreen {
         String againLabel = str("summary.again");
         String otherLabel = str("summary.otherGame");
         String toMenuLabel = str("common.toMenu");
-        float buttonWidth = uniformButtonWidth(190f, againLabel, otherLabel, toMenuLabel);
+        float buttonWidth = uniformButtonWidth(190f, againLabel, otherLabel, toMenuLabel)
+                + UiButton.ICON_SPACE;
         float buttonY = height - 76f;
         float startX = width / 2f - buttonWidth * 1.5f - 10f;
         UiButton again = button(new Rect(startX, buttonY, buttonWidth, 52f),
                 againLabel, UiButton.Style.PRIMARY, this::startAgain);
         again.setEnabled(!startingAgain);
+        again.setIcon(UiArt.PLAY);
         UiButton other = button(new Rect(startX + buttonWidth + 10f, buttonY,
                 buttonWidth, 52f), otherLabel, UiButton.Style.SECONDARY, this::chooseGame);
         other.setEnabled(!startingAgain);
+        other.setIcon(UiArt.SWORDS);
         UiButton toMenu = button(new Rect(startX + buttonWidth * 2f + 20f, buttonY,
                 buttonWidth, 52f), toMenuLabel, UiButton.Style.QUIET, this::goToMenu);
         toMenu.setEnabled(!startingAgain);
+        toMenu.setIcon(UiArt.HOME);
     }
 
     private void startAgain() {

@@ -7,7 +7,9 @@ import java.util.List;
 import java.util.Map;
 
 import ru.morgan.oldgames.core.App;
+import ru.morgan.oldgames.core.render.FontFace;
 import ru.morgan.oldgames.core.render.TextAlign;
+import ru.morgan.oldgames.core.render.UiArt;
 import ru.morgan.oldgames.core.save.GameInfo;
 import ru.morgan.oldgames.core.save.GameRun;
 import ru.morgan.oldgames.core.save.HighScore;
@@ -71,10 +73,10 @@ public final class GameSelectScreen extends UiScreen {
 
     @Override
     protected void layout(float width, float height) {
-        label(new Rect(0f, 34f, width, 52f), str("select.title"), 38f,
-                app.theme().textPrimary(), TextAlign.CENTER);
-        button(new Rect(24f, 34f, buttonWidth(str("common.back"), 140f), 44f),
-                str("common.back"), UiButton.Style.QUIET, () -> app.screens().pop());
+        titleWithIcon(str("select.title"), 28f, 36f, UiArt.SWORDS, width);
+        button(new Rect(24f, 30f, iconButtonWidth(str("common.back"), 170f), 44f),
+                str("common.back"), UiButton.Style.QUIET, () -> app.screens().pop())
+                .setIcon(UiArt.BACK);
 
         if (loading) {
             label(new Rect(0f, height / 2f - 20f, width, 40f), str("common.loading"), 24f,
@@ -85,9 +87,9 @@ public final class GameSelectScreen extends UiScreen {
             label(new Rect(width * 0.15f, height / 2f - 60f, width * 0.7f, 60f), error, 22f,
                     app.theme().danger(), TextAlign.CENTER);
             String retryLabel = str("error.retry");
-            float retryWidth = buttonWidth(retryLabel, 220f);
+            float retryWidth = iconButtonWidth(retryLabel, 220f);
             button(new Rect((width - retryWidth) / 2f, height / 2f + 10f, retryWidth, 48f),
-                    retryLabel, UiButton.Style.PRIMARY, this::load);
+                    retryLabel, UiButton.Style.PRIMARY, this::load).setIcon(UiArt.REFRESH);
             return;
         }
 
@@ -116,8 +118,8 @@ public final class GameSelectScreen extends UiScreen {
         panel(new Rect(x, y, width, height), app.theme().panelFill(), border, 2f);
         float padding = 16f;
         label(new Rect(x + padding, y + padding, width - padding * 2f, 36f),
-                card.info().title(app.strings().language()), 27f, app.theme().textPrimary(),
-                TextAlign.LEFT);
+                card.info().title(app.strings().language()), 27f, app.theme().gold(),
+                TextAlign.LEFT).setFace(FontFace.DISPLAY);
 
         String best = card.best() == null
                 ? str("select.noBest")
@@ -133,12 +135,13 @@ public final class GameSelectScreen extends UiScreen {
                     app.theme().gold(), TextAlign.LEFT);
         }
 
-        float buttonHeight = 44f;
+        float buttonHeight = 46f;
         float buttonY = y + height - buttonHeight - padding;
         if (card.implemented()) {
             button(new Rect(x + padding, buttonY, width - padding * 2f, buttonHeight),
                     str("common.play"), UiButton.Style.PRIMARY,
-                    () -> app.screens().push(new GameIntroScreen(app, card.info())));
+                    () -> app.screens().push(new GameIntroScreen(app, card.info())))
+                    .setIcon(UiArt.PLAY);
         } else {
             UiButton soon = button(new Rect(x + padding, buttonY, width - padding * 2f, buttonHeight),
                     str("select.soon"), UiButton.Style.QUIET, () -> {

@@ -4,6 +4,7 @@ import java.util.Map;
 
 import ru.morgan.oldgames.core.App;
 import ru.morgan.oldgames.core.render.TextAlign;
+import ru.morgan.oldgames.core.render.UiArt;
 import ru.morgan.oldgames.core.save.Profile;
 import ru.morgan.oldgames.core.save.SaveFailures;
 import ru.morgan.oldgames.core.screen.UiScreen;
@@ -61,11 +62,20 @@ public final class BootScreen extends UiScreen {
 
     @Override
     protected void layout(float width, float height) {
-        float titleSize = Math.min(76f, width / 13f);
-        label(new Rect(0f, height * 0.28f, width, titleSize + 12f),
-                str("app.title"), titleSize, app.theme().textPrimary(), TextAlign.CENTER);
-        label(new Rect(0f, height * 0.28f + titleSize + 12f, width, 36f),
-                str("app.subtitle"), 22f, app.theme().textSecondary(), TextAlign.CENTER);
+        float logoSize = Math.min(280f, Math.min(height * 0.33f, width * 0.3f));
+        float logoY = height * 0.20f;
+        if (layoutRenderer.hasArt(UiArt.LOGO)) {
+            art(new Rect((width - logoSize) / 2f, logoY, logoSize, logoSize),
+                    UiArt.LOGO, 0xFFFFFFFF);
+            label(new Rect(0f, logoY + logoSize - 4f, width, 36f),
+                    str("app.subtitle"), 22f, app.theme().textSecondary(), TextAlign.CENTER);
+        } else {
+            float titleSize = Math.min(76f, width / 13f);
+            title(new Rect(0f, logoY + 20f, width, titleSize + 12f), str("app.title"),
+                    titleSize);
+            label(new Rect(0f, logoY + 44f + titleSize, width, 36f),
+                    str("app.subtitle"), 22f, app.theme().textSecondary(), TextAlign.CENTER);
+        }
 
         if (state == State.LOADING) {
             label(new Rect(0f, height * 0.62f, width, 36f),
@@ -85,9 +95,9 @@ public final class BootScreen extends UiScreen {
         float buttonWidth = uniformButtonWidth(220f, retryLabel, exitLabel);
         float y = height * 0.52f;
         button(new Rect(width / 2f - buttonWidth - 10f, y, buttonWidth, 52f),
-                retryLabel, UiButton.Style.PRIMARY, this::load);
+                retryLabel, UiButton.Style.PRIMARY, this::load).setIcon(UiArt.REFRESH);
         button(new Rect(width / 2f + 10f, y, buttonWidth, 52f),
-                exitLabel, UiButton.Style.SECONDARY, app::exit);
+                exitLabel, UiButton.Style.SECONDARY, app::exit).setIcon(UiArt.EXIT);
     }
 
     private record BootData(Profile profile, Map<String, String> values) {

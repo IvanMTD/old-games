@@ -3,7 +3,9 @@ package ru.morgan.oldgames.core.screens;
 import java.util.Optional;
 
 import ru.morgan.oldgames.core.App;
+import ru.morgan.oldgames.core.render.FontFace;
 import ru.morgan.oldgames.core.render.TextAlign;
+import ru.morgan.oldgames.core.render.UiArt;
 import ru.morgan.oldgames.core.save.GameInfo;
 import ru.morgan.oldgames.core.save.GameRun;
 import ru.morgan.oldgames.core.save.HighScore;
@@ -70,7 +72,10 @@ public final class GameIntroScreen extends UiScreen {
     @Override
     protected void layout(float width, float height) {
         boolean implemented = app.games().isRegistered(info.code());
-        float panelWidth = Math.min(760f, width * 0.72f);
+        button(new Rect(24f, 28f, iconButtonWidth(str("common.back"), 170f), 44f),
+                str("common.back"), UiButton.Style.QUIET, () -> app.screens().pop())
+                .setIcon(UiArt.BACK);
+        float panelWidth = Math.min(1000f, width * 0.78f);
         float panelHeight = Math.min(540f, height * 0.80f);
         float x = (width - panelWidth) / 2f;
         float y = (height - panelHeight) / 2f;
@@ -79,8 +84,8 @@ public final class GameIntroScreen extends UiScreen {
 
         float padding = 28f;
         label(new Rect(x + padding, y + padding, panelWidth - padding * 2f, 46f),
-                info.title(app.strings().language()), 36f, app.theme().textPrimary(),
-                TextAlign.LEFT);
+                info.title(app.strings().language()), 34f, app.theme().gold(),
+                TextAlign.LEFT).setFace(FontFace.DISPLAY);
 
         String description = str("game." + info.code() + ".description");
         if (description.equals("game." + info.code() + ".description")) {
@@ -117,8 +122,8 @@ public final class GameIntroScreen extends UiScreen {
 
         String startLabel = active == null ? str("common.start") : str("intro.startNew");
         String resumeLabel = str("common.resume");
-        String backLabel = str("common.back");
-        float buttonWidth = uniformButtonWidth(210f, startLabel, resumeLabel, backLabel);
+        float buttonWidth = uniformButtonWidth(240f, startLabel, resumeLabel)
+                + UiButton.ICON_SPACE;
         float buttonY = y + panelHeight - 84f;
         float buttonX = x + padding;
         if (implemented) {
@@ -133,19 +138,19 @@ public final class GameIntroScreen extends UiScreen {
                         }
                     });
             start.setEnabled(!actionPending);
+            start.setIcon(active == null ? UiArt.PLAY : UiArt.REFRESH);
             buttonX += buttonWidth + 14f;
             if (active != null) {
                 UiButton resume = button(new Rect(buttonX, buttonY, buttonWidth, 52f),
                         resumeLabel, UiButton.Style.SECONDARY, this::resumeRun);
                 resume.setEnabled(!actionPending);
+                resume.setIcon(UiArt.PLAY);
                 buttonX += buttonWidth + 14f;
             }
         } else {
             label(new Rect(buttonX, buttonY + 12f, 280f, 30f), str("select.soon"), 22f,
                     app.theme().textSecondary(), TextAlign.LEFT);
         }
-        button(new Rect(x + panelWidth - padding - buttonWidth, buttonY, buttonWidth, 52f),
-                backLabel, UiButton.Style.QUIET, () -> app.screens().pop());
 
         if (confirmRestart) {
             addConfirmDialog(width, height, str("intro.startConfirm"), () -> {
@@ -202,12 +207,12 @@ public final class GameIntroScreen extends UiScreen {
         float buttonWidth = uniformButtonWidth((dialogWidth - 72f) / 2f,
                 str("common.yes"), str("common.cancel"));
         button(new Rect(x + 24f, y + dialogHeight - 80f, buttonWidth, 50f),
-                str("common.yes"), UiButton.Style.DANGER, onYes);
+                str("common.yes"), UiButton.Style.DANGER, onYes).setIcon(UiArt.CHECK);
         button(new Rect(x + 48f + buttonWidth, y + dialogHeight - 80f, buttonWidth, 50f),
                 str("common.cancel"), UiButton.Style.SECONDARY, () -> {
                     confirmRestart = false;
                     invalidate();
-                });
+                }).setIcon(UiArt.CROSS);
     }
 
     private record IntroData(HighScore best, GameRun active) {

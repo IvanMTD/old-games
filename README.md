@@ -95,6 +95,13 @@ powershell -File .\installer\build-installer.ps1
 [пауза](docs/screenshots/m1/06-pause.png), [результат уровня](docs/screenshots/m1/07-result.png). Как сняты — [docs/screenshots/m1/README.md](docs/screenshots/m1/README.md).
 Жизни и финал Понга — [до/после](docs/screenshots/pong-lives/README.md).
 
+## Интерфейс в средневековом стиле
+
+Логотип «Old Games» вместо текстового заголовка, уставной Ruslan Display и книжный
+PT Serif, кнопки-«таблички» одного размера с единым кеглем подписи и значки из
+набора оператора в бронзовых медальонах. До/после всех экранов —
+[docs/screenshots/ui-medieval](docs/screenshots/ui-medieval/README.md).
+
 ## PBR, канделябры, скелетная анимация и огненный мяч
 
 | Меню | Понг |

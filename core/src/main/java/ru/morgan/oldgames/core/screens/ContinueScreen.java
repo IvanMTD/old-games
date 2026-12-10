@@ -6,7 +6,9 @@ import java.util.List;
 import java.util.Map;
 
 import ru.morgan.oldgames.core.App;
+import ru.morgan.oldgames.core.render.FontFace;
 import ru.morgan.oldgames.core.render.TextAlign;
+import ru.morgan.oldgames.core.render.UiArt;
 import ru.morgan.oldgames.core.save.GameInfo;
 import ru.morgan.oldgames.core.save.GameRun;
 import ru.morgan.oldgames.core.save.SaveFailures;
@@ -59,10 +61,10 @@ public final class ContinueScreen extends UiScreen {
 
     @Override
     protected void layout(float width, float height) {
-        label(new Rect(0f, 34f, width, 52f), str("continue.title"), 38f,
-                app.theme().textPrimary(), TextAlign.CENTER);
-        button(new Rect(24f, 34f, buttonWidth(str("common.back"), 140f), 44f),
-                str("common.back"), UiButton.Style.QUIET, () -> app.screens().pop());
+        titleWithIcon(str("continue.title"), 28f, 36f, UiArt.SCROLL, width);
+        button(new Rect(24f, 30f, iconButtonWidth(str("common.back"), 170f), 44f),
+                str("common.back"), UiButton.Style.QUIET, () -> app.screens().pop())
+                .setIcon(UiArt.BACK);
 
         if (loading) {
             label(new Rect(0f, height / 2f, width, 40f), str("common.loading"), 24f,
@@ -78,10 +80,11 @@ public final class ContinueScreen extends UiScreen {
             label(new Rect(0f, height * 0.42f, width, 40f), str("continue.empty"), 26f,
                     app.theme().textSecondary(), TextAlign.CENTER);
             String newGameLabel = str("menu.newGame");
-            float newGameWidth = buttonWidth(newGameLabel, 260f);
+            float newGameWidth = iconButtonWidth(newGameLabel, 300f);
             button(new Rect((width - newGameWidth) / 2f, height * 0.52f, newGameWidth, 52f),
                     newGameLabel, UiButton.Style.PRIMARY,
-                    () -> app.screens().push(new GameSelectScreen(app)));
+                    () -> app.screens().push(new GameSelectScreen(app)))
+                    .setIcon(UiArt.CROWN);
             return;
         }
 
@@ -107,7 +110,7 @@ public final class ContinueScreen extends UiScreen {
         panel(new Rect(x, y, width, height), app.theme().panelFill(),
                 app.theme().panelBorder(), 2f);
         label(new Rect(x + 18f, y + 12f, width * 0.34f, 32f), title, 24f,
-                app.theme().textPrimary(), TextAlign.LEFT);
+                app.theme().gold(), TextAlign.LEFT).setFace(FontFace.DISPLAY);
         label(new Rect(x + 18f, y + height - 36f, width * 0.34f, 24f),
                 format("continue.level", run.currentLevel()), 18f,
                 app.theme().textSecondary(), TextAlign.LEFT);
@@ -126,18 +129,19 @@ public final class ContinueScreen extends UiScreen {
         float buttonHeight = Math.min(44f, height - 20f);
         float buttonY = y + (height - buttonHeight) / 2f;
         float buttonWidth = uniformButtonWidth(120f,
-                str("common.resume"), str("common.delete"));
+                str("common.resume"), str("common.delete")) + UiButton.ICON_SPACE;
         float deleteX = x + width - buttonWidth - 16f;
         float resumeX = deleteX - 14f - buttonWidth;
         UiButton resume = button(new Rect(resumeX, buttonY, buttonWidth, buttonHeight),
                 str("common.resume"), UiButton.Style.PRIMARY,
                 () -> resume(run));
         resume.setEnabled(!actionPending);
+        resume.setIcon(UiArt.PLAY);
         button(new Rect(deleteX, buttonY, buttonWidth, buttonHeight),
                 str("common.delete"), UiButton.Style.DANGER, () -> {
                     confirmDeleteId = run.id();
                     invalidate();
-                });
+                }).setIcon(UiArt.CROSS);
     }
 
     private void resume(GameRun run) {
@@ -178,11 +182,11 @@ public final class ContinueScreen extends UiScreen {
                     invalidate();
                     app.saves().deleteRun(runId).whenComplete((ignored, failure) ->
                             app.post(this::load));
-                });
+                }).setIcon(UiArt.CROSS);
         button(new Rect(x + 48f + buttonWidth, y + dialogHeight - 80f, buttonWidth, 50f),
                 str("common.cancel"), UiButton.Style.SECONDARY, () -> {
                     confirmDeleteId = null;
                     invalidate();
-                });
+                }).setIcon(UiArt.BACK);
     }
 }
