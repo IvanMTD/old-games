@@ -124,9 +124,12 @@ offset-parallax), окружение — CC0 HDRI. Мир собран в еди
 волосы, красный пояс) не перекрашивается, а ассеты находятся и при запуске не из
 корня репозитория. Если модели или
 скиннинга нет, включается прежняя процедурная фигура из примитивов. Сейчас
-поверх рыцаря включён собственный гном-воин по референсу — блокаут в T-позе
-(1,50 м, без рига и анимации); когда появится риг, вернутся клипы стойки и
-удара. До/после — [docs/screenshots/dwarf-warrior](docs/screenshots/dwarf-warrior/README.md).
+поверх рыцаря включён собственный гном-воин по референсу — модель с ригом на
+22 узла и клипами `Blocking`/`Guard_Shuffle`/`Block_Hit`; в ревизии стойки
+ладонь щитовой руки лежит на щите, свободная рука согнута с локтем за
+корпусом. До/после — [docs/screenshots/dwarf-warrior](docs/screenshots/dwarf-warrior/README.md),
+[docs/screenshots/dwarf-animation](docs/screenshots/dwarf-animation/README.md),
+[docs/screenshots/dwarf-pose](docs/screenshots/dwarf-pose/README.md).
 До/после и
 ограничения скелетной модели — [docs/screenshots/assimp](docs/screenshots/assimp/README.md),
 [docs/screenshots/knight-textures](docs/screenshots/knight-textures/README.md),
