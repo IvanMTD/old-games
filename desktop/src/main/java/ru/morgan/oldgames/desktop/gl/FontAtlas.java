@@ -1,19 +1,21 @@
 package ru.morgan.oldgames.desktop.gl;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontFormatException;
 import java.awt.FontMetrics;
+import java.awt.geom.Path2D;
 import java.awt.Graphics2D;
-import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.awt.RenderingHints;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.Map;
 import java.util.logging.Logger;
+import java.util.Map;
 
 import ru.morgan.oldgames.core.render.FontFace;
 
@@ -24,8 +26,9 @@ import ru.morgan.oldgames.core.render.FontFace;
  * системный шрифт, чтобы игра всё равно запускалась.
  *
  * <p>Атлас один на оба шрифта (2048²), поэтому переключения текстуры при смене
- * шрифта нет. Недостающий в одном шрифте символ берётся из второго — так «+»,
- * «−» и стрелки не превращаются в «?».</p>
+ * шрифта нет. Недостающий в одном шрифте символ берётся из второго — так «+»
+ * и «−» не превращаются в «?». Стрелок ←↑→↓ нет ни в одном из шрифтов, поэтому
+ * атлас дорисовывает их сам.</p>
  */
 public final class FontAtlas {
 
@@ -37,11 +40,13 @@ public final class FontAtlas {
     private static final int START_X = 8;
     private static final String DISPLAY_FILE = "RuslanDisplay-Regular.ttf";
     private static final String BODY_FILE = "PTSerif-Regular.ttf";
+    /** Стрелки, которых нет ни в одном шрифте: рисуем их в атласе сами. */
+    private static final int[] ARROWS = {0x2190, 0x2191, 0x2192, 0x2193};
+    private static final int ARROW_ADVANCE = 30;
+    private static final float ARROW_STROKE = 4.5f;
 
-    private final Map<FontFace, Face> faces = new EnumMap<>(FontFace.class);
+    private final Built built;
     private final int textureId;
-    private final float whiteU;
-    private final float whiteV;
 
     /** Ячейка глифа в атласе (пиксели 48-кегля) и ширина продвижения. */
     public record Glyph(int x, int y, int width, int height, int advance) {
@@ -61,7 +66,41 @@ public final class FontAtlas {
         }
     }
 
+    /**
+     * Собранный атлас без OpenGL: картинка и глифы. Вынесен отдельно, чтобы
+     * раскладку — включая синтезированные стрелки — можно было проверить
+     * тестом без графического контекста.
+     */
+    static final class Built {
+        private final BufferedImage image;
+        private final Map<FontFace, Face> faces;
+        private final float whiteU;
+        private final float whiteV;
+
+        private Built(BufferedImage image, Map<FontFace, Face> faces,
+                      float whiteU, float whiteV) {
+            this.image = image;
+            this.faces = faces;
+            this.whiteU = whiteU;
+            this.whiteV = whiteV;
+        }
+
+        BufferedImage image() {
+            return image;
+        }
+
+        Glyph glyph(char character, FontFace face) {
+            return lookup(faces, character, face);
+        }
+    }
+
     public FontAtlas() {
+        this.built = build();
+        this.textureId = GlImages.upload(built.image());
+    }
+
+    /** Раскладывает оба шрифта и синтезированные символы в общий атлас. */
+    static Built build() {
         BufferedImage image = new BufferedImage(ATLAS_SIZE, ATLAS_SIZE,
                 BufferedImage.TYPE_INT_ARGB);
         Graphics2D graphics = image.createGraphics();
@@ -73,23 +112,27 @@ public final class FontAtlas {
 
         // Белый блок 4×4 в углу — им рисуются прямоугольники UI.
         graphics.fillRect(0, 0, 4, 4);
-        this.whiteU = 2f / ATLAS_SIZE;
-        this.whiteV = 2f / ATLAS_SIZE;
+        float whiteU = 2f / ATLAS_SIZE;
+        float whiteV = 2f / ATLAS_SIZE;
 
         Shelf shelf = new Shelf();
-        layoutFace(graphics, shelf, FontFace.DISPLAY,
+        Map<FontFace, Face> faces = new EnumMap<>(FontFace.class);
+        layoutFace(graphics, shelf, faces, FontFace.DISPLAY,
                 loadFont(DISPLAY_FILE, Font.BOLD, Font.SERIF));
-        layoutFace(graphics, shelf, FontFace.BODY,
+        layoutFace(graphics, shelf, faces, FontFace.BODY,
                 loadFont(BODY_FILE, Font.PLAIN, Font.SERIF));
+        layoutArrows(graphics, shelf, faces);
         graphics.dispose();
-        this.textureId = GlImages.upload(image);
+        return new Built(image, faces, whiteU, whiteV);
     }
 
     /**
      * Раскладывает глифы шрифта в общий атлас «полками» и запоминает метрики
      * именно этого шрифта: высота строки у уставного и книжного разная.
      */
-    private void layoutFace(Graphics2D graphics, Shelf shelf, FontFace face, Font font) {
+    private static void layoutFace(Graphics2D graphics, Shelf shelf,
+                                   Map<FontFace, Face> faces,
+                                   FontFace face, Font font) {
         graphics.setFont(font);
         FontMetrics metrics = graphics.getFontMetrics();
         int ascent = metrics.getAscent();
@@ -121,6 +164,96 @@ public final class FontAtlas {
             shelf.rowHeight = Math.max(shelf.rowHeight, lineHeight);
         }
         faces.put(face, data);
+    }
+
+    /**
+     * Стрелки ←↑→↓: ни один из двух шрифтов их не содержит, поэтому Java2D
+     * рисовал «?». Синтезируем их вектором в книжном кегле и кладём в BODY —
+     * недостающая в DISPLAY стрелка найдётся там же фолбэком.
+     */
+    private static void layoutArrows(Graphics2D graphics, Shelf shelf,
+                                     Map<FontFace, Face> faces) {
+        Face body = faces.get(FontFace.BODY);
+        if (body == null) {
+            return;
+        }
+        for (int code : ARROWS) {
+            char arrow = (char) code;
+            if (covered(faces, arrow)) {
+                continue;
+            }
+            int width = ARROW_ADVANCE + PADDING * 2;
+            int lineHeight = body.lineHeight;
+            if (shelf.x + width > ATLAS_SIZE) {
+                shelf.x = START_X;
+                shelf.y += shelf.rowHeight + PADDING;
+                shelf.rowHeight = 0;
+            }
+            if (shelf.y + lineHeight > ATLAS_SIZE) {
+                throw new IllegalStateException("Атлас шрифта переполнен");
+            }
+            drawArrow(graphics, arrow, shelf.x + width / 2f,
+                    shelf.y + body.ascent);
+            body.glyphs.put(arrow,
+                    new Glyph(shelf.x, shelf.y, width, lineHeight, ARROW_ADVANCE));
+            shelf.x += width + PADDING;
+            shelf.rowHeight = Math.max(shelf.rowHeight, lineHeight);
+        }
+    }
+
+    private static boolean covered(Map<FontFace, Face> faces, char character) {
+        for (Face face : faces.values()) {
+            if (face.glyphs.containsKey(character)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Векторная стрелка в клетке атласа: центр {@code cx}, базовая линия {@code baseline}. */
+    private static void drawArrow(Graphics2D graphics, char arrow,
+                                  float cx, float baseline) {
+        float half = 12f;
+        float head = 8f;
+        float cy = baseline - 18f;
+        Path2D.Float path = new Path2D.Float();
+        switch (arrow) {
+            case '\u2191' -> {
+                path.moveTo(cx, cy + half);
+                path.lineTo(cx, cy - half);
+                path.moveTo(cx - head, cy - half + head);
+                path.lineTo(cx, cy - half);
+                path.lineTo(cx + head, cy - half + head);
+            }
+            case '\u2193' -> {
+                path.moveTo(cx, cy - half);
+                path.lineTo(cx, cy + half);
+                path.moveTo(cx - head, cy + half - head);
+                path.lineTo(cx, cy + half);
+                path.lineTo(cx + head, cy + half - head);
+            }
+            case '\u2190' -> {
+                path.moveTo(cx + half, cy);
+                path.lineTo(cx - half, cy);
+                path.moveTo(cx - half + head, cy - head);
+                path.lineTo(cx - half, cy);
+                path.lineTo(cx - half + head, cy + head);
+            }
+            case '\u2192' -> {
+                path.moveTo(cx - half, cy);
+                path.lineTo(cx + half, cy);
+                path.moveTo(cx + half - head, cy - head);
+                path.lineTo(cx + half, cy);
+                path.lineTo(cx + half - head, cy + head);
+            }
+            default -> {
+                return;
+            }
+        }
+        graphics.setColor(Color.WHITE);
+        graphics.setStroke(new BasicStroke(ARROW_STROKE, BasicStroke.CAP_ROUND,
+                BasicStroke.JOIN_ROUND));
+        graphics.draw(path);
     }
 
     /** Полка упаковки глифов: текущая позиция и высота ряда. */
@@ -169,7 +302,7 @@ public final class FontAtlas {
      * Глиф выбранного шрифта. Если символа в нём нет, берём его из второго
      * шрифта, иначе — «?».
      */
-    public Glyph glyph(char character, FontFace face) {
+    static Glyph lookup(Map<FontFace, Face> faces, char character, FontFace face) {
         Face preferred = faces.get(face);
         Glyph glyph = preferred == null ? null : preferred.glyphs.get(character);
         if (glyph != null) {
@@ -197,6 +330,10 @@ public final class FontAtlas {
         return null;
     }
 
+    public Glyph glyph(char character, FontFace face) {
+        return built.glyph(character, face);
+    }
+
     public float textWidth(String text, float sizeDp, FontFace face) {
         if (text == null || text.isEmpty()) {
             return 0f;
@@ -204,7 +341,7 @@ public final class FontAtlas {
         float scale = sizeDp / FONT_SIZE;
         float width = 0f;
         for (int i = 0; i < text.length(); i++) {
-            Glyph glyph = glyph(text.charAt(i), face);
+            Glyph glyph = built.glyph(text.charAt(i), face);
             if (glyph != null) {
                 width += glyph.advance() * scale;
             }
@@ -213,13 +350,13 @@ public final class FontAtlas {
     }
 
     public float lineHeight(float sizeDp, FontFace face) {
-        Face data = faces.get(face);
+        Face data = built.faces.get(face);
         int height = data == null ? FONT_SIZE : data.lineHeight;
         return height * sizeDp / FONT_SIZE;
     }
 
     public float ascent(float sizeDp, FontFace face) {
-        Face data = faces.get(face);
+        Face data = built.faces.get(face);
         int ascent = data == null ? FONT_SIZE : data.ascent;
         return ascent * sizeDp / FONT_SIZE;
     }
@@ -229,11 +366,11 @@ public final class FontAtlas {
     }
 
     public float whiteU() {
-        return whiteU;
+        return built.whiteU;
     }
 
     public float whiteV() {
-        return whiteV;
+        return built.whiteV;
     }
 
     public int atlasWidth() {

@@ -671,6 +671,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
         private float blue;
         private float alpha;
         private Sprite sprite;
+        /** Билборд поворачивается к камере; плоский лежит в плоскости XY. */
+        private boolean billboard = true;
     }
 
     private static final class ModelCommand {
@@ -983,6 +985,19 @@ public final class GlRenderer implements Renderer, UiRenderer {
     @Override
     public void drawSprite(float cx, float cy, float cz, float width, float height,
                            Sprite sprite, float red, float green, float blue, float alpha) {
+        addSprite(cx, cy, cz, width, height, sprite, red, green, blue, alpha, true);
+    }
+
+    @Override
+    public void drawSpriteFlat(float cx, float cy, float cz, float width, float height,
+                               Sprite sprite, float red, float green, float blue,
+                               float alpha) {
+        addSprite(cx, cy, cz, width, height, sprite, red, green, blue, alpha, false);
+    }
+
+    private void addSprite(float cx, float cy, float cz, float width, float height,
+                           Sprite sprite, float red, float green, float blue,
+                           float alpha, boolean billboard) {
         if (spriteCount >= MAX_SPRITE_QUADS || alpha <= 0f) {
             return;
         }
@@ -997,6 +1012,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
         command.green = green;
         command.blue = blue;
         command.alpha = alpha;
+        command.billboard = billboard;
     }
 
     @Override
@@ -1469,7 +1485,11 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 if (command.sprite != sprite) {
                     continue;
                 }
-                addBillboard(command);
+                if (command.billboard) {
+                    addBillboard(command);
+                } else {
+                    addFlatQuad(command);
+                }
                 vertices += 6;
             }
             if (vertices == 0) {
@@ -1531,6 +1551,21 @@ public final class GlRenderer implements Renderer, UiRenderer {
         addSpriteVertex(x - rx - ux, y - ry - uy, z - rz - uz, 0f, 0f, command);
         addSpriteVertex(x + rx + ux, y + ry + uy, z + rz + uz, 1f, 1f, command);
         addSpriteVertex(x - rx + ux, y - ry + uy, z - rz + uz, 0f, 1f, command);
+    }
+
+    private void addFlatQuad(SpriteCommand command) {
+        float halfWidth = command.width * 0.5f;
+        float halfHeight = command.height * 0.5f;
+        float x = command.x;
+        float y = command.y;
+        float z = command.z;
+        // Плоскость XY, нормаль по Z: край с v=0 внизу, как у билборда.
+        addSpriteVertex(x - halfWidth, y - halfHeight, z, 0f, 0f, command);
+        addSpriteVertex(x + halfWidth, y - halfHeight, z, 1f, 0f, command);
+        addSpriteVertex(x + halfWidth, y + halfHeight, z, 1f, 1f, command);
+        addSpriteVertex(x - halfWidth, y - halfHeight, z, 0f, 0f, command);
+        addSpriteVertex(x + halfWidth, y + halfHeight, z, 1f, 1f, command);
+        addSpriteVertex(x - halfWidth, y + halfHeight, z, 0f, 1f, command);
     }
 
     private void addSpriteVertex(float x, float y, float z, float u, float v,

@@ -140,7 +140,8 @@ offset-parallax), окружение — CC0 HDRI. Мир собран в еди
 [docs/screenshots/parallax-strength](docs/screenshots/parallax-strength/README.md),
 [docs/screenshots/parallax-depth](docs/screenshots/parallax-depth/README.md);
 лицензии — [assets/ATTRIBUTION.md](assets/ATTRIBUTION.md).
-Логотип Old Games на крайних знамёнах зала — [до/после](docs/screenshots/banner-logo/README.md).
+Логотип Old Games на крайних знамёнах зала — [до/после](docs/screenshots/banner-logo/README.md);
+логотип лежит на полотнище, а не билбордом, — [до/после](docs/screenshots/banner-arrows-fix/README.md).
 
 ## Что уже есть
 

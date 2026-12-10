@@ -111,6 +111,17 @@ public interface Renderer {
     }
 
     /**
+     * Плоский спрайт в плоскости XY (нормаль по Z): логотип лежит на полотнище
+     * знамени. В отличие от {@link #drawSprite}, камера его не разворачивает —
+     * при косом взгляде он сжимается вместе с тканью, а не «висит» перед ней.
+     */
+    default void drawSpriteFlat(float cx, float cy, float cz, float width, float height,
+                                Sprite sprite, float red, float green, float blue,
+                                float alpha) {
+        drawSprite(cx, cy, cz, width, height, sprite, red, green, blue, alpha);
+    }
+
+    /**
      * Внешняя 3D-модель (glTF-ассет, сконвертированный в {@code assets/models}).
      * Модель нормирована по высоте в 1.0 и стоит на Y=0; {@code yaw} — поворот
      * вокруг вертикали в радианах. Если ассета нет, вызов ничего не рисует.
