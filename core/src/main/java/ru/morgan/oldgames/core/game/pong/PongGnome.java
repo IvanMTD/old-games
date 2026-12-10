@@ -6,12 +6,12 @@ import ru.morgan.oldgames.core.render.WorldScale;
 
 /**
  * Гном-щитоносец: воин с большим круглым золотым щитом. Если в поставке есть
- * скелетная модель {@code gnome_guard}, фигуру рисует Assimp-анимация: стойка
- * {@code Blocking}, боковой шаффл {@code Guard_Shuffle} и удар
- * {@code Block_Hit}; иначе
- * используется прежняя процедурная фигура в золотых доспехах из примитивов
- * ядра. Щит, искры и выпад всегда рисуются кодом, поэтому щит точно стоит на
- * линии удара.
+ * скелетная модель {@code dwarf_warrior_animated}, фигуру рисует
+ * Assimp-анимация собственного гнома: стойка {@code Blocking}, боковой шаффл
+ * {@code Guard_Shuffle} и удар {@code Block_Hit}. Фолбэки: статичный блокаут
+ * {@code dwarf_warrior}, прежняя модель {@code gnome_guard} и, наконец,
+ * процедурная фигура в золотых доспехах из примитивов ядра. Щит, искры и выпад
+ * всегда рисуются кодом, поэтому щит точно стоит на линии удара.
  *
  * <p>Гном стоит у внешнего края стола, за игровым полем: тело уходит за стол,
  * щитовая рука вынесена вперёд, вторая отведена назад. В покое щит плавно
@@ -21,7 +21,9 @@ import ru.morgan.oldgames.core.render.WorldScale;
 final class PongGnome {
 
     static final String MODEL_ID = "gnome_guard";
-    /** Блокаут по референсу (T-поза, без рига) — приоритетнее старой модели. */
+    /** Анимированный гном-воин по референсу: риг, клипы и albedo-атлас. */
+    static final String ANIMATED_MODEL_ID = "dwarf_warrior_animated";
+    /** Статичный блокаут по референсу (T-поза, без рига) — первый фолбэк. */
     static final String STATIC_MODEL_ID = "dwarf_warrior";
     /**
      * Рост гнома по конвенции мира — 1,50 м ({@link WorldScale}). Он больше не
@@ -73,8 +75,7 @@ final class PongGnome {
      * игровая координата ракетки; {@code pose} — клипы, выпад и наклон щита.
      */
     static void draw(Renderer renderer, float side, float paddleZ,
-                     float shieldRadius, GnomePose pose, double timeSeconds,
-                     boolean animated) {
+                     float shieldRadius, GnomePose pose, double timeSeconds) {
         float phase = side > 0f ? 1.7f : 0.4f;
         // Гном крупнее ракетки и стоит у внешнего края стола: тело уходит за
         // стол, а щитовая рука выставляет щит на игровое поле.
@@ -100,19 +101,22 @@ final class PongGnome {
 
         drawShield(renderer, side, paddleZ, shieldRadius, bash, pose.tilt(),
                 charge, power, timeSeconds, phase);
-        if (renderer.hasModel(STATIC_MODEL_ID)) {
+        if (renderer.hasAnimatedModel(ANIMATED_MODEL_ID)) {
+            drawAnimatedBody(renderer, side, bodyX, baseY, bodyZ, height, pose,
+                    ANIMATED_MODEL_ID);
+        } else if (renderer.hasModel(STATIC_MODEL_ID)) {
             drawStaticBody(renderer, side, bodyX, baseY, bodyZ, height);
-        } else if (animated) {
-            drawAnimatedBody(renderer, side, bodyX, baseY, bodyZ, height, pose);
+        } else if (renderer.hasAnimatedModel(MODEL_ID)) {
+            drawAnimatedBody(renderer, side, bodyX, baseY, bodyZ, height, pose,
+                    MODEL_ID);
         } else {
             drawBody(renderer, bodyX, baseY, bodyZ, -side, scale, armReach);
         }
     }
 
     /**
-     * Блокаут гнома по референсу: статичная T-поза без клипов. Модель ещё без
-     * скелета, поэтому рисуем её вместо скелетной; когда появится риг — вернём
-     * клипы стойки и удара.
+     * Статичный блокаут гнома по референсу: рисуется, если анимированной
+     * модели нет, чтобы игра не осталась без гнома.
      */
     private static void drawStaticBody(Renderer renderer, float side,
                                        float bodyX, float baseY, float bodyZ,
@@ -128,14 +132,15 @@ final class PongGnome {
      */
     private static void drawAnimatedBody(Renderer renderer, float side,
                                          float bodyX, float baseY, float bodyZ,
-                                         float height, GnomePose pose) {
+                                         float height, GnomePose pose,
+                                         String modelId) {
         // Модель смотрит в +Z; поворот на ±90° разворачивает её к центру стола.
         float yaw = -side * (float) (Math.PI * 0.5d);
         if (pose.blendClip() == null || pose.blend() <= 0f) {
-            renderer.drawAnimatedModel(MODEL_ID, bodyX, baseY, bodyZ, yaw, height,
+            renderer.drawAnimatedModel(modelId, bodyX, baseY, bodyZ, yaw, height,
                     pose.clip(), pose.clipTime());
         } else {
-            renderer.drawAnimatedModel(MODEL_ID, bodyX, baseY, bodyZ, yaw, height,
+            renderer.drawAnimatedModel(modelId, bodyX, baseY, bodyZ, yaw, height,
                     pose.clip(), pose.clipTime(),
                     pose.blendClip(), pose.blendTime(), pose.blend());
         }

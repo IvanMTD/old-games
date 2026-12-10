@@ -17,18 +17,19 @@
 | Прохождение | `core/progress/RunService` | вердикты `PASSED`/`MISSED_TARGET`/`FAILED`, попытки, **3 жизни на прохождение**, финал после 10 уровней, тренировочный повтор, продолжение |
 | Сохранения | `core/save`, `desktop/data/H2SaveRepository` | H2 файловый режим, миграция из `db/migration`, транзакция чекпойнта, рекорды, настройки |
 | Понг | `core/game/pong` | 10 уровней, CCD-отскок, ИИ, HUD, счёт/порог, 2.5D-сцена |
-| Десктоп | `desktop/gl`, `DesktopWindow` | GLFW, OpenGL 3.3 core, PBR-материалы с normal/roughness/height-картами и параллаксом, карта теней, HDRI-окружение, модели `.mesh`, скелетная анимация через Assimp (`SkinnedModel`/`SkinnedModelData`, GLB, `Idle`/`Block_Hit`), спрайты пламени, атлас шрифта с кириллицей, ввод |
+| Десктоп | `desktop/gl`, `DesktopWindow` | GLFW, OpenGL 3.3 core, PBR-материалы с normal/roughness/height-картами и параллаксом, карта теней, HDRI-окружение, модели `.mesh`, скелетная анимация через Assimp (`SkinnedModel`/`SkinnedModelData`, GLB, `Blocking`/`Guard_Shuffle`/`Block_Hit`), спрайты пламени, атлас шрифта с кириллицей, ввод |
 | Звук | `desktop/OpenAlAudio`, `desktop/audio/SoundBank` | OpenAL (LWJGL 3), процедурные эффекты и музыкальные петли, шины master/music/sfx |
-| Скриншоты | `--screenshot` | реальные кадры приложения в `docs/screenshots/m1`, `style-upgrade`, `pbr`, `gnome-fire`, `gnome-shields`, `gnome-reference`, `candelabra`, `merged`, `world-scale`, `pong-ten-goals` и `pong-lives` |
+| Скриншоты | `--screenshot` | реальные кадры приложения в `docs/screenshots/m1`, `style-upgrade`, `pbr`, `gnome-fire`, `gnome-shields`, `gnome-reference`, `candelabra`, `merged`, `world-scale`, `pong-ten-goals`, `pong-lives`, `dwarf-warrior` и `dwarf-animation` |
 
 ## 2. Осознанные отклонения M1
 
 1. **Ассеты.** Стиль зала по-прежнему строится кодом, но материалы и светильник
    используют внешние CC0-ассеты: PBR-наборы Poly Haven (`assets/textures`),
    HDRI (`assets/env`) и модель канделябра в компактном формате `.mesh`
-   (`assets/models`). Гномы-щитоносцы — CC0-модель рыцаря KayKit со скелетом:
-   Assimp читает GLB в рантайме, клипы `Idle`/`Block_Hit` двигают кости.
-   Процедурная фигура осталась фолбэком, если файла нет или платформа не
+   (`assets/models`). Гном-воин — собственная модель проекта: Assimp читает
+   GLB с ригом на 22 узла, клипы `Blocking`/`Guard_Shuffle`/`Block_Hit`
+   двигают кости. CC0-модель рыцаря KayKit (`gnome_guard`), статичный блокаут
+   и процедурная фигура остались фолбэками, если файла нет или платформа не
    поддерживает скиннинг. Полноценный `AssetManager` с горячей перезагрузкой и
    манифестом в рантайме — следующий шаг; сам манифест уже лежит в
    `assets/manifest.json`.
