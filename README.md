@@ -85,14 +85,18 @@ powershell -File .\installer\build-installer.ps1
 прогресс и создаёт ярлык на рабочем столе. Подробности и проверка —
 [installer/README.md](installer/README.md).
 
-## Скриншоты M1
+## Скриншоты
 
-| Меню | Выбор игры | Игра |
+Реальные кадры текущей сборки 1600×900 (`main`, коммит `ac5191b`), сняты режимом
+`--screenshot` без ручной дорисовки.
+
+| Меню | Выбор игры | Понг |
 |---|---|---|
-| ![Главное меню](docs/screenshots/m1/01-main-menu.png) | ![Выбор игры](docs/screenshots/m1/02-game-select.png) | ![Понг](docs/screenshots/m1/05-pong.png) |
+| ![Главное меню](docs/screenshots/m1/01-main-menu.jpg) | ![Выбор игры](docs/screenshots/m1/02-game-select.jpg) | ![Понг](docs/screenshots/m1/05-pong.jpg) |
 
-Ещё: [рекорды](docs/screenshots/m1/03-records.png), [настройки](docs/screenshots/m1/04-settings.png),
-[пауза](docs/screenshots/m1/06-pause.png), [результат уровня](docs/screenshots/m1/07-result.png). Как сняты — [docs/screenshots/m1/README.md](docs/screenshots/m1/README.md).
+Ещё: [рекорды](docs/screenshots/m1/03-records.jpg), [настройки](docs/screenshots/m1/04-settings.jpg),
+[пауза](docs/screenshots/m1/06-pause.jpg), [результат уровня](docs/screenshots/m1/07-result.jpg).
+Как сняты и что в кадре — [docs/screenshots/m1/README.md](docs/screenshots/m1/README.md).
 Жизни и финал Понга — [до/после](docs/screenshots/pong-lives/README.md).
 
 ## Интерфейс в средневековом стиле
@@ -104,9 +108,9 @@ PT Serif, кнопки-«таблички» одного размера с ед�
 
 ## PBR, канделябры, скелетная анимация и огненный мяч
 
-| Меню | Понг |
+| Зал: канделябры и HDRI | Понг: гном-воин на скелетной анимации |
 |---|---|
-| ![Меню с канделябрами](docs/screenshots/merged/after/01-main-menu.png) | ![Понг: рыцари на скелетной анимации](docs/screenshots/knight-textures/after/05-pong.png) |
+| ![Зал с канделябрами](docs/screenshots/m1/05a-countdown.jpg) | ![Понг: гном-воин на скелетной анимации](docs/screenshots/m1/05h-super-strike.jpg) |
 
 Текстуры берутся из CC0-наборов Poly Haven (albedo/normal/roughness/height,
 offset-parallax), окружение — CC0 HDRI. Мир собран в единой шкале: 1 мировая
