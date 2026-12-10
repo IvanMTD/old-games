@@ -1,9 +1,6 @@
 package ru.morgan.oldgames.desktop.gl;
 
-import java.awt.geom.Path2D;
-import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
-import java.awt.RenderingHints;
 import java.io.InputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -47,7 +44,6 @@ final class Textures implements AutoCloseable {
     private static final int FLAME_WIDTH = 128;
     private static final int FLAME_HEIGHT = 192;
     private static final int GLOW_SIZE = 128;
-    private static final int EMBLEM_SIZE = 256;
     private static final double TAU = Math.PI * 2d;
 
     /**
@@ -63,7 +59,8 @@ final class Textures implements AutoCloseable {
     private final int damage;
     private final int flame;
     private final int glow;
-    private final int emblem;
+    /** Текстура логотипа на знамёнах; 0, если файла логотипа нет. */
+    private final int bannerLogo;
     private final int envMap;
     private final int envMipCount;
 
@@ -100,7 +97,8 @@ final class Textures implements AutoCloseable {
         damage = upload(damageMask(), true, false);
         flame = upload(flameImage(), false, false);
         glow = upload(glowImage(), false, false);
-        emblem = upload(emblemImage(), false, false);
+        BufferedImage logo = bannerLogoImage();
+        bannerLogo = logo == null ? 0 : upload(logo, false, false);
 
         Env env = loadEnvironment(Assets.resolve("env", "castle_zavelstein_cellar_1k.hdr"));
         envMap = env.id();
@@ -176,8 +174,8 @@ final class Textures implements AutoCloseable {
         return glow;
     }
 
-    int emblem() {
-        return emblem;
+    int bannerLogo() {
+        return bannerLogo;
     }
 
     private Maps maps(Material material) {
@@ -200,7 +198,9 @@ final class Textures implements AutoCloseable {
         ids.add(damage);
         ids.add(flame);
         ids.add(glow);
-        ids.add(emblem);
+        if (bannerLogo != 0) {
+            ids.add(bannerLogo);
+        }
         if (envMap != 0) {
             ids.add(envMap);
         }
@@ -554,100 +554,15 @@ final class Textures implements AutoCloseable {
     }
 
     /**
-     * Золотая эмблема «серп и молот» с прозрачным фоном: белая фигура, цвет ей
-     * задаёт тонирование спрайта. Геометрия повторяет классический советский
-     * знак: серп — дуга с острым концом над молотом, рукояти перекрещены,
-     * боёк молота — вверху слева. Пропорции сверены с общепринятым эталоном
-     * (Wikimedia Commons, public domain). Java2D рисует с антиалиасингом,
-     * поэтому на дальней стене эмблема не рассыпается в ступеньки.
+     * Логотип Old Games для знамён: полноцветная картинка
+     * {@code assets/branding/logo.png} (её передал оператор). В отличие от
+     * прежней процедурной эмблемы «серп и молот» это не белый силуэт под
+     * тонирование, а готовая текстура, поэтому спрайт рисует её обычным
+     * альфа-смешиванием. {@code null}, если файла нет: знамя остаётся без
+     * логотипа, как и прочие материалы без ассета.
      */
-    private static BufferedImage emblemImage() {
-        BufferedImage image = new BufferedImage(EMBLEM_SIZE, EMBLEM_SIZE,
-                BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = image.createGraphics();
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
-                RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setColor(java.awt.Color.WHITE);
-        g.fill(hammer());
-        g.fill(sickle());
-        g.dispose();
-        return image;
-    }
-
-    /** Молот: боёк вверху слева, рукоять по диагонали вправо-вниз. */
-    private static Path2D hammer() {
-        Path2D.Double path = new Path2D.Double();
-        path.moveTo(81.707, 45.784);
-        path.lineTo(73.808, 53.683);
-        path.lineTo(52.743, 74.746);
-        path.lineTo(26.412, 101.077);
-        path.lineTo(55.376, 130.040);
-        path.lineTo(81.707, 103.710);
-        path.lineTo(221.264, 243.259);
-        // закруглённый торец рукояти
-        appendArc(path, 231.796, 232.727, 14.895, 135d, 45d);
-        appendArc(path, 231.796, 232.727, 14.895, 45d, -45d);
-        path.lineTo(102.773, 82.646);
-        path.lineTo(110.672, 74.746);
-        path.lineTo(134.371, 51.050);
-        path.closePath();
-        return path;
-    }
-
-    /** Серп: лезвие-дуга с остриём вверху, рукоять с утолщением внизу слева. */
-    private static Path2D sickle() {
-        Path2D.Double path = new Path2D.Double();
-        // внутренняя кромка лезвия: от острия вниз к рукояти
-        path.moveTo(127.529, 9.309);
-        path.curveTo(127.529, 9.309, 205.729, 68.887, 205.729, 128.466);
-        path.curveTo(205.729, 158.255, 179.663, 191.767, 134.977, 191.767);
-        path.curveTo(105.187, 191.767, 86.458, 169.535, 86.458, 169.535);
-        // верхняя кромка рукояти с воротничком
-        path.lineTo(81.192, 174.801);
-        path.curveTo(76.799, 173.149, 72.138, 174.545, 69.506, 176.301);
-        path.curveTo(64.233, 178.269, 57.251, 178.735, 54.861, 180.067);
-        path.curveTo(52.131, 182.458, 50.518, 185.717, 50.518, 190.095);
-        path.curveTo(38.677, 196.496, 19.070, 208.992, 10.363, 225.280);
-        appendArc(path, 23.268, 232.727, 14.895, 210d, 60d);
-        path.curveTo(47.014, 236.896, 59.500, 217.302, 65.901, 205.466);
-        path.curveTo(70.752, 202.472, 76.335, 198.750, 79.617, 194.986);
-        // внешняя кромка лезвия: от рукояти по дуге к острию
-        path.curveTo(91.029, 205.717, 112.872, 221.556, 142.425, 221.556);
-        path.curveTo(187.110, 221.556, 235.520, 188.044, 235.520, 128.466);
-        path.curveTo(235.520, 53.993, 127.529, 9.309, 127.529, 9.309);
-        path.closePath();
-        return path;
-    }
-
-    /**
-     * Дуга окружности в координатах эмблемы (ось Y вниз): 0° — вправо,
-     * положительные углы идут вниз. Дуга дробится на четверти и
-     * аппроксимируется кубическими кривыми Безье.
-     */
-    private static void appendArc(Path2D path, double cx, double cy,
-                                  double radius, double fromDegrees,
-                                  double toDegrees) {
-        double from = Math.toRadians(fromDegrees);
-        double to = Math.toRadians(toDegrees);
-        int steps = Math.max(1,
-                (int) Math.ceil(Math.abs(to - from) / (Math.PI / 2d)));
-        double step = (to - from) / steps;
-        double kappa = 4d / 3d * Math.tan(Math.abs(step) / 4d) * radius;
-        double direction = Math.signum(step);
-        double angle = from;
-        for (int i = 0; i < steps; i++) {
-            double next = angle + step;
-            double x0 = cx + radius * Math.cos(angle);
-            double y0 = cy + radius * Math.sin(angle);
-            double x1 = cx + radius * Math.cos(next);
-            double y1 = cy + radius * Math.sin(next);
-            path.curveTo(x0 + direction * kappa * -Math.sin(angle),
-                    y0 + direction * kappa * Math.cos(angle),
-                    x1 - direction * kappa * -Math.sin(next),
-                    y1 - direction * kappa * Math.cos(next),
-                    x1, y1);
-            angle = next;
-        }
+    static BufferedImage bannerLogoImage() {
+        return read(Assets.resolve("branding", "logo.png"));
     }
 
     static int upload(BufferedImage image, boolean repeat, boolean srgb) {

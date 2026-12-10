@@ -1441,7 +1441,6 @@ public final class GlRenderer implements Renderer, UiRenderer {
         GL11.glDepthFunc(GL11.GL_LEQUAL);
         GL11.glDepthMask(false);
         GL11.glEnable(GL11.GL_BLEND);
-        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE);
         GL11.glDisable(GL11.GL_CULL_FACE);
         GL11.glDisable(GL11.GL_SCISSOR_TEST);
         uploadMatrix(uniformsSprite.get("uProj"), projection);
@@ -1464,12 +1463,21 @@ public final class GlRenderer implements Renderer, UiRenderer {
             if (vertices == 0) {
                 continue;
             }
-            spriteBuffer.flip();
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, switch (sprite) {
+            int texture = switch (sprite) {
                 case FLAME -> textures.flame();
                 case GLOW -> textures.glow();
-                case EMBLEM -> textures.emblem();
-            });
+                case BANNER_LOGO -> textures.bannerLogo();
+            };
+            if (texture == 0) {
+                continue;
+            }
+            spriteBuffer.flip();
+            // Пламя и ореол — аддитивно; логотип на знамени — обычное
+            // альфа-смешивание, иначе пергамент и тёмная фигура логотипа
+            // складываются со сценой и теряют цвет.
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, sprite == Sprite.BANNER_LOGO
+                    ? GL11.GL_ONE_MINUS_SRC_ALPHA : GL11.GL_ONE);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
             GL30.glBindVertexArray(spriteVao);
             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, spriteVbo);
             GL15.glBufferSubData(GL15.GL_ARRAY_BUFFER, 0L, spriteBuffer);
