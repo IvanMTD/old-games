@@ -2,6 +2,7 @@ package ru.morgan.oldgames.core.screens;
 
 import ru.morgan.oldgames.core.App;
 import ru.morgan.oldgames.core.render.TextAlign;
+import ru.morgan.oldgames.core.render.UiArt;
 import ru.morgan.oldgames.core.screen.UiScreen;
 import ru.morgan.oldgames.core.ui.Rect;
 import ru.morgan.oldgames.core.ui.UiButton;
@@ -16,8 +17,7 @@ public final class LicensesScreen extends UiScreen {
 
     @Override
     protected void layout(float width, float height) {
-        label(new Rect(0f, 34f, width, 52f), str("licenses.title"), 38f,
-                app.theme().textPrimary(), TextAlign.CENTER);
+        titleWithIcon(str("licenses.title"), 26f, 36f, UiArt.BOOK, width);
 
         float panelWidth = Math.min(820f, width * 0.82f);
         float x = (width - panelWidth) / 2f;
@@ -39,8 +39,9 @@ public final class LicensesScreen extends UiScreen {
         font.setMaxWidth(panelWidth - padding * 2f);
 
         String backLabel = str("common.back");
-        float backWidth = buttonWidth(backLabel, 240f);
+        float backWidth = iconButtonWidth(backLabel, 240f);
         button(new Rect((width - backWidth) / 2f, y + 420f, backWidth, 52f),
-                backLabel, UiButton.Style.PRIMARY, () -> app.screens().pop());
+                backLabel, UiButton.Style.PRIMARY, () -> app.screens().pop())
+                .setIcon(UiArt.BACK);
     }
 }

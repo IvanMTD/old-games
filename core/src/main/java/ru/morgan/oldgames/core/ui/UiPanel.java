@@ -1,8 +1,12 @@
 package ru.morgan.oldgames.core.ui;
 
 import ru.morgan.oldgames.core.render.UiRenderer;
+import ru.morgan.oldgames.core.render.UiSurface;
 
-/** Панель с заливкой и рамкой; база для карточек и модальных окон. */
+/**
+ * Панель с художественной поверхностью; база для карточек и модальных окон.
+ * Панели без рамки (затемнение, тонкие разделители) остаются плоской заливкой.
+ */
 public final class UiPanel extends UiNode {
 
     private final int fill;
@@ -22,9 +26,19 @@ public final class UiPanel extends UiNode {
             return;
         }
         Rect rect = bounds();
-        ui.rect(rect.x(), rect.y(), rect.width(), rect.height(), fill);
-        if (borderWidth > 0f) {
-            ui.rectOutline(rect.x(), rect.y(), rect.width(), rect.height(), borderWidth, border);
+        if (borderWidth > 0f && border != 0) {
+            // Высокие карточки и диалоги — художественная кожаная панель; узкие
+            // строки таблиц остаются плоскими, иначе угловые накладки 9-slice
+            // наезжают друг на друга и мешают читать цифры.
+            if (rect.height() >= 56f && rect.width() >= 140f) {
+                ui.surface(UiSurface.PANEL, rect.x(), rect.y(), rect.width(), rect.height());
+            } else {
+                ui.rect(rect.x(), rect.y(), rect.width(), rect.height(), fill);
+                ui.rectOutline(rect.x(), rect.y(), rect.width(), rect.height(),
+                        borderWidth, border);
+            }
+            return;
         }
+        ui.rect(rect.x(), rect.y(), rect.width(), rect.height(), fill);
     }
 }

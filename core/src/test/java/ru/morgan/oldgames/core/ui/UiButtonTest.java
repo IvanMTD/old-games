@@ -6,8 +6,11 @@ import org.junit.jupiter.api.Test;
 
 import ru.morgan.oldgames.core.input.Action;
 import ru.morgan.oldgames.core.input.InputState;
+import ru.morgan.oldgames.core.render.FontFace;
 import ru.morgan.oldgames.core.render.TextAlign;
+import ru.morgan.oldgames.core.render.UiArt;
 import ru.morgan.oldgames.core.render.UiRenderer;
+import ru.morgan.oldgames.core.render.UiSurface;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -71,6 +74,39 @@ class UiButtonTest {
         float measured = renderer.textWidth(renderer.lastText, renderer.lastSize);
         assertTrue(measured <= preferred - UiButton.SIDE_PADDING * 2f + 0.01f,
                 "Подпись шириной " + measured + " вылезает из кнопки");
+    }
+
+    @Test
+    void iconAddsMedallionSpaceAndKeepsDisplayFace() {
+        RecordingUiRenderer renderer = new RecordingUiRenderer();
+        UiButton button = new UiButton(new Rect(0f, 0f, 260f, 52f), "Играть",
+                UiButton.Style.PRIMARY, () -> {
+                });
+        float withoutIcon = button.preferredWidth(renderer);
+        button.setIcon(UiArt.PLAY);
+        float withIcon = button.preferredWidth(renderer);
+
+        assertTrue(withIcon >= withoutIcon + UiButton.ICON_SPACE - 0.01f,
+                "Значок не учтён в ширине кнопки: " + withIcon);
+        button.setBounds(new Rect(0f, 0f, withIcon, 52f));
+        button.render(renderer, Theme.DEFAULT);
+
+        assertEquals(UiButton.DEFAULT_TEXT_SIZE, renderer.lastSize, 0.001f,
+                "Кегль подписи не должен зависеть от значка");
+        assertEquals(FontFace.DISPLAY, renderer.lastFace);
+        assertEquals(UiArt.PLAY, renderer.lastArt);
+        assertEquals(UiSurface.BUTTON, renderer.lastSurface);
+    }
+
+    @Test
+    void framedPanelUsesArtisticSurface() {
+        RecordingUiRenderer renderer = new RecordingUiRenderer();
+        UiPanel panel = new UiPanel(BOUNDS, Theme.DEFAULT.panelFill(),
+                Theme.DEFAULT.gold(), 2f);
+
+        panel.render(renderer, Theme.DEFAULT);
+
+        assertEquals(UiSurface.PANEL, renderer.lastSurface);
     }
 
     private static UiLayer layerWithButton(boolean[] clicked) {
@@ -159,6 +195,87 @@ class UiButtonTest {
         @Override
         public float lineHeight(float sizeDp) {
             return sizeDp * 1.2f;
+        }
+
+        @Override
+        public float width() {
+            return WIDTH;
+        }
+
+        @Override
+        public float height() {
+            return HEIGHT;
+        }
+
+        @Override
+        public void pushClip(float x, float y, float width, float height) {
+        }
+
+        @Override
+        public void popClip() {
+        }
+    }
+
+    /** Запоминает, какие поверхность, значок и шрифт просит виджет. */
+    private static final class RecordingUiRenderer implements UiRenderer {
+
+        private String lastText;
+        private float lastSize;
+        private FontFace lastFace;
+        private UiArt lastArt;
+        private UiSurface lastSurface;
+
+        @Override
+        public void rect(float x, float y, float width, float height, int argb) {
+        }
+
+        @Override
+        public void rectOutline(float x, float y, float width, float height,
+                                float thickness, int argb) {
+        }
+
+        @Override
+        public void text(String text, float x, float y, float sizeDp, int argb, TextAlign align) {
+            lastText = text;
+            lastSize = sizeDp;
+        }
+
+        @Override
+        public void text(String text, float x, float y, float sizeDp, int argb, TextAlign align,
+                         FontFace face) {
+            lastText = text;
+            lastSize = sizeDp;
+            lastFace = face;
+        }
+
+        @Override
+        public float textWidth(String text, float sizeDp) {
+            return text.length() * sizeDp * 0.6f;
+        }
+
+        @Override
+        public float textWidth(String text, float sizeDp, FontFace face) {
+            return textWidth(text, sizeDp);
+        }
+
+        @Override
+        public float lineHeight(float sizeDp) {
+            return sizeDp * 1.2f;
+        }
+
+        @Override
+        public float lineHeight(float sizeDp, FontFace face) {
+            return lineHeight(sizeDp);
+        }
+
+        @Override
+        public void surface(UiSurface surface, float x, float y, float width, float height) {
+            lastSurface = surface;
+        }
+
+        @Override
+        public void art(UiArt art, float x, float y, float width, float height, int argb) {
+            lastArt = art;
         }
 
         @Override

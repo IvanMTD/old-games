@@ -1,6 +1,6 @@
 # Атрибуция ассетов
 
-Все внешние ассеты в `assets/` — **CC0 1.0** (Poly Haven). CC0 не требует
+Все внешние ассеты Poly Haven в `assets/` — **CC0 1.0**. CC0 не требует
 атрибуции, но источник и лицензия фиксируются здесь и в `manifest.json`.
 
 | Что | Файлы | Источник | Лицензия | Изменения |
@@ -42,3 +42,22 @@ node tools/gltf-to-mesh.mjs brass_candleholders_1k.gltf assets/models/brass_cand
 публичного репозитория KayKit; она читается Assimp прямо в рантайме и не
 проходит офлайн-конвертацию. В наборе 76 клипов, рендерер использует `Idle` и
 `Block_Hit`.
+
+## Логотип и значки интерфейса
+
+`branding/logo.png` — логотип «Old Games», предоставлен оператором проекта и не
+относится к CC0-наборам. `branding/icons.png` — набор средневековых значков
+(полотно 10×11), тоже предоставлен оператором. В игре значки вырезаются из
+полотна и запекаются в медальоны (`desktop/gl/Branding.java`), логотип
+показывается на экране загрузки и в главном меню.
+
+## Шрифты
+
+| Файл | Шрифт | Лицензия | Где используется |
+|---|---|---|---|
+| `fonts/RuslanDisplay-Regular.ttf` | Ruslan Display | SIL OFL 1.1, [`OFL-RuslanDisplay.txt`](fonts/OFL-RuslanDisplay.txt) | заголовки и подписи кнопок |
+| `fonts/PTSerif-Regular.ttf` | PT Serif | SIL OFL 1.1, [`OFL-PTSerif.txt`](fonts/OFL-PTSerif.txt) | описания, числа, мелкий текст |
+
+Оба шрифта взяты из [Google Fonts](https://fonts.google.com/) и поддерживают
+кириллицу. Атлас шрифта (`desktop/gl/FontAtlas.java`) собирается при старте; если
+файла нет, игра берёт системный шрифт и продолжает работать.

@@ -2,11 +2,14 @@ package ru.morgan.oldgames.core.screen;
 
 import ru.morgan.oldgames.core.App;
 import ru.morgan.oldgames.core.input.InputState;
+import ru.morgan.oldgames.core.render.FontFace;
 import ru.morgan.oldgames.core.render.Hall;
 import ru.morgan.oldgames.core.render.Renderer;
 import ru.morgan.oldgames.core.render.TextAlign;
+import ru.morgan.oldgames.core.render.UiArt;
 import ru.morgan.oldgames.core.render.UiRenderer;
 import ru.morgan.oldgames.core.ui.Rect;
+import ru.morgan.oldgames.core.ui.UiArtNode;
 import ru.morgan.oldgames.core.ui.UiButton;
 import ru.morgan.oldgames.core.ui.UiLabel;
 import ru.morgan.oldgames.core.ui.UiLayer;
@@ -24,7 +27,7 @@ public abstract class UiScreen implements Screen {
 
     private float lastWidth = -1f;
     private float lastHeight = -1f;
-    private UiRenderer layoutRenderer;
+    protected UiRenderer layoutRenderer;
 
     protected UiScreen(App app) {
         this.app = app;
@@ -98,6 +101,12 @@ public abstract class UiScreen implements Screen {
                 UiButton.DEFAULT_TEXT_SIZE));
     }
 
+    /** Ширина кнопки со значком: подпись и медальон не должны наезжать друг на друга. */
+    protected final float iconButtonWidth(String label, float minWidth) {
+        return Math.max(minWidth, UiButton.preferredWidth(layoutRenderer, label,
+                UiButton.DEFAULT_TEXT_SIZE) + UiButton.ICON_SPACE);
+    }
+
     /** Общая ширина группы кнопок — по самой длинной подписи. */
     protected final float uniformButtonWidth(float minWidth, String... labels) {
         float width = minWidth;
@@ -118,6 +127,35 @@ public abstract class UiScreen implements Screen {
     protected final UiLabel label(Rect bounds, String text, float size, int color,
                                   TextAlign align) {
         UiLabel node = new UiLabel(bounds, text, size, color, align);
+        ui.add(node);
+        return node;
+    }
+
+    /**
+     * Заголовок экрана «летописным» шрифтом с тиснением. Единый стиль для всех
+     * экранов вместо разнокалиберных подписей.
+     */
+    protected final UiLabel title(Rect bounds, String text, float size) {
+        UiLabel node = label(bounds, text, size, app.theme().gold(), TextAlign.CENTER);
+        node.setFace(FontFace.DISPLAY);
+        node.setEmboss(0xB0140A04, 2.5f);
+        return node;
+    }
+
+    /** Заголовок с медальоном-значком слева; вся группа центрируется по экрану. */
+    protected final void titleWithIcon(String text, float y, float size, UiArt icon,
+                                       float width) {
+        float textWidth = layoutRenderer.textWidth(text, size, FontFace.DISPLAY);
+        float iconSize = size * 1.02f;
+        float gap = 14f;
+        float x = (width - iconSize - gap - textWidth) / 2f;
+        art(new Rect(x, y + (size - iconSize) / 2f, iconSize, iconSize), icon, 0xFFFFFFFF);
+        title(new Rect(x + iconSize + gap, y, textWidth + 8f, size + 10f), text, size);
+    }
+
+    /** Логотип или значок в раскладке экрана. */
+    protected final UiArtNode art(Rect bounds, UiArt art, int tint) {
+        UiArtNode node = new UiArtNode(bounds, art, tint);
         ui.add(node);
         return node;
     }

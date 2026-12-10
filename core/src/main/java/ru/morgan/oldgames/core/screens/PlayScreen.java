@@ -9,8 +9,10 @@ import ru.morgan.oldgames.core.progress.GameSession;
 import ru.morgan.oldgames.core.progress.LevelReport;
 import ru.morgan.oldgames.core.progress.ScorePart;
 import ru.morgan.oldgames.core.progress.Verdict;
+import ru.morgan.oldgames.core.render.FontFace;
 import ru.morgan.oldgames.core.render.Renderer;
 import ru.morgan.oldgames.core.render.TextAlign;
+import ru.morgan.oldgames.core.render.UiArt;
 import ru.morgan.oldgames.core.render.UiRenderer;
 import ru.morgan.oldgames.core.save.GameRun;
 import ru.morgan.oldgames.core.save.SaveFailures;
@@ -316,27 +318,40 @@ public final class PlayScreen implements Screen {
         float y = (height - panelHeight) / 2f;
         overlay.add(new UiPanel(new Rect(x, y, panelWidth, panelHeight),
                 app.theme().panelFill(), app.theme().gold(), 2f));
-        overlay.add(new UiLabel(new Rect(x, y + 28f, panelWidth, 44f), str("play.pause"),
-                32f, app.theme().textPrimary(), TextAlign.CENTER));
+        overlay.add(overlayTitle(new UiLabel(new Rect(x, y + 28f, panelWidth, 44f),
+                str("play.pause"), 32f, app.theme().gold(), TextAlign.CENTER)));
         float buttonWidth = panelWidth - 80f;
         float buttonX = x + 40f;
         float buttonY = y + 96f;
-        overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 48f),
+        overlay.add(overlayButton(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 48f),
                 str("play.resume"), UiButton.Style.PRIMARY, () -> {
                     state = State.PLAYING;
                     session.resumeTimer();
                     overlayDirty = true;
-                }));
+                }), UiArt.PLAY));
         buttonY += 58f;
-        overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 48f),
-                str("play.restart"), UiButton.Style.SECONDARY, this::restartLevel));
+        overlay.add(overlayButton(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 48f),
+                str("play.restart"), UiButton.Style.SECONDARY, this::restartLevel), UiArt.REFRESH));
         buttonY += 58f;
-        overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 48f),
+        overlay.add(overlayButton(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 48f),
                 str("play.pauseSettings"), UiButton.Style.SECONDARY,
-                () -> app.screens().push(new SettingsScreen(app))));
+                () -> app.screens().push(new SettingsScreen(app))), UiArt.GEAR));
         buttonY += 58f;
-        overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 48f),
-                str("play.pauseMenu"), UiButton.Style.QUIET, this::goToMenu));
+        overlay.add(overlayButton(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 48f),
+                str("play.pauseMenu"), UiButton.Style.QUIET, this::goToMenu), UiArt.HOME));
+    }
+
+    /** Заголовок оверлея «летописным» шрифтом с тиснением. */
+    private static UiLabel overlayTitle(UiLabel label) {
+        label.setFace(FontFace.DISPLAY);
+        label.setEmboss(0xB0140A04, 2f);
+        return label;
+    }
+
+    /** Кнопка оверлея со значком в медальоне. */
+    private static UiButton overlayButton(UiButton button, UiArt icon) {
+        button.setIcon(icon);
+        return button;
     }
 
     private void buildSaving(UiRenderer ui) {
@@ -357,8 +372,8 @@ public final class PlayScreen implements Screen {
         float y = (height - panelHeight) / 2f;
         overlay.add(new UiPanel(new Rect(x, y, panelWidth, panelHeight),
                 app.theme().panelFill(), app.theme().danger(), 2f));
-        overlay.add(new UiLabel(new Rect(x + 24f, y + 28f, panelWidth - 48f, 40f),
-                str("play.saveError"), 26f, app.theme().danger(), TextAlign.CENTER));
+        overlay.add(overlayTitle(new UiLabel(new Rect(x + 24f, y + 28f, panelWidth - 48f, 40f),
+                str("play.saveError"), 26f, app.theme().danger(), TextAlign.CENTER)));
         UiLabel message = new UiLabel(new Rect(x + 24f, y + 76f, panelWidth - 48f, 60f),
                 saveError, 18f, app.theme().textSecondary(), TextAlign.CENTER);
         message.setMaxWidth(panelWidth - 48f);
@@ -368,18 +383,19 @@ public final class PlayScreen implements Screen {
         float buttonWidth = Math.max((panelWidth - 72f) / 2f,
                 Math.max(UiButton.preferredWidth(ui, retryLabel, UiButton.DEFAULT_TEXT_SIZE),
                         UiButton.preferredWidth(ui, toMenuLabel, UiButton.DEFAULT_TEXT_SIZE)));
-        overlay.add(new UiButton(new Rect(x + 24f, y + panelHeight - 80f, buttonWidth, 50f),
-                retryLabel, UiButton.Style.PRIMARY, this::retrySave));
-        overlay.add(new UiButton(new Rect(x + 48f + buttonWidth, y + panelHeight - 80f,
-                buttonWidth, 50f), toMenuLabel, UiButton.Style.SECONDARY,
-                this::goToMenu));
+        overlay.add(overlayButton(new UiButton(new Rect(x + 24f, y + panelHeight - 80f,
+                buttonWidth, 50f), retryLabel, UiButton.Style.PRIMARY, this::retrySave),
+                UiArt.REFRESH));
+        overlay.add(overlayButton(new UiButton(new Rect(x + 48f + buttonWidth,
+                y + panelHeight - 80f, buttonWidth, 50f), toMenuLabel,
+                UiButton.Style.SECONDARY, this::goToMenu), UiArt.HOME));
     }
 
     private void buildResult(UiRenderer ui) {
         float width = ui.width();
         float height = ui.height();
         overlay.add(new UiPanel(new Rect(0f, 0f, width, height), 0xAA080504, 0, 0f));
-        float panelWidth = Math.min(680f, width * 0.76f);
+        float panelWidth = Math.min(900f, width * 0.80f);
         float panelHeight = 520f;
         float x = (width - panelWidth) / 2f;
         float y = (height - panelHeight) / 2f;
@@ -397,9 +413,9 @@ public final class PlayScreen implements Screen {
         } else {
             title = str("play.result.failed");
         }
-        overlay.add(new UiLabel(new Rect(x + 24f, y + 24f, panelWidth - 48f, 44f),
+        overlay.add(overlayTitle(new UiLabel(new Rect(x + 24f, y + 24f, panelWidth - 48f, 44f),
                 title, 30f, report.passed() ? app.theme().gold() : app.theme().danger(),
-                TextAlign.CENTER));
+                TextAlign.CENTER)));
 
         float lineY = y + 84f;
         float padding = 40f;
@@ -487,10 +503,12 @@ public final class PlayScreen implements Screen {
             UiButton startOver = new UiButton(new Rect(startX, buttonY, buttonWidth, 50f),
                     startOverLabel, UiButton.Style.PRIMARY, this::startNewRun);
             startOver.setEnabled(!startingAgain);
+            startOver.setIcon(UiArt.PLAY);
             overlay.add(startOver);
             UiButton toMenu = new UiButton(new Rect(startX + buttonWidth + 16f, buttonY,
                     buttonWidth, 50f), toMenuLabel, UiButton.Style.QUIET, this::goToMenu);
             toMenu.setEnabled(!startingAgain);
+            toMenu.setIcon(UiArt.HOME);
             overlay.add(toMenu);
             return;
         }
@@ -499,24 +517,26 @@ public final class PlayScreen implements Screen {
                         Math.max(UiButton.preferredWidth(ui, repeatLabel,
                                         UiButton.DEFAULT_TEXT_SIZE),
                                 UiButton.preferredWidth(ui, toMenuLabel,
-                                        UiButton.DEFAULT_TEXT_SIZE))));
+                                        UiButton.DEFAULT_TEXT_SIZE)) + UiButton.ICON_SPACE));
         float buttonY = y + panelHeight - 78f;
         float buttonX = x + 32f;
         if (report.passed()) {
-            overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 50f),
-                    nextLabel, UiButton.Style.PRIMARY, this::nextLevel));
+            overlay.add(overlayButton(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 50f),
+                    nextLabel, UiButton.Style.PRIMARY, this::nextLevel), UiArt.PLAY));
+            buttonX += buttonWidth + 16f;
+            if (!report.training()) {
+                overlay.add(overlayButton(new UiButton(new Rect(buttonX, buttonY,
+                        buttonWidth, 50f), repeatLabel, UiButton.Style.SECONDARY,
+                        this::repeatLevel), UiArt.REFRESH));
+                buttonX += buttonWidth + 16f;
+            }
         } else {
-            overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 50f),
-                    repeatLabel, UiButton.Style.PRIMARY, this::retryAttempt));
+            overlay.add(overlayButton(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 50f),
+                    repeatLabel, UiButton.Style.PRIMARY, this::retryAttempt), UiArt.REFRESH));
+            buttonX += buttonWidth + 16f;
         }
-        buttonX += buttonWidth + 16f;
-        if (report.passed() && !report.training()) {
-            overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 50f),
-                    repeatLabel, UiButton.Style.SECONDARY, this::repeatLevel));
-        }
-        buttonX += buttonWidth + 16f;
-        overlay.add(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 50f),
-                toMenuLabel, UiButton.Style.QUIET, this::goToMenu));
+        overlay.add(overlayButton(new UiButton(new Rect(buttonX, buttonY, buttonWidth, 50f),
+                toMenuLabel, UiButton.Style.QUIET, this::goToMenu), UiArt.HOME));
     }
 
     private void addResultLine(float x, float y, float width, String text, float size) {

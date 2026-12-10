@@ -8,7 +8,9 @@ import java.util.Map;
 import ru.morgan.oldgames.core.App;
 import ru.morgan.oldgames.core.progress.LevelRules;
 import ru.morgan.oldgames.core.progress.RunSummary;
+import ru.morgan.oldgames.core.render.FontFace;
 import ru.morgan.oldgames.core.render.TextAlign;
+import ru.morgan.oldgames.core.render.UiArt;
 import ru.morgan.oldgames.core.save.GameInfo;
 import ru.morgan.oldgames.core.save.GameRun;
 import ru.morgan.oldgames.core.save.HighScore;
@@ -118,10 +120,10 @@ public final class RecordsScreen extends UiScreen {
     }
 
     private void layoutList(float width, float height) {
-        label(new Rect(0f, 34f, width, 52f), str("records.title"), 38f,
-                app.theme().textPrimary(), TextAlign.CENTER);
-        button(new Rect(24f, 34f, buttonWidth(str("common.back"), 140f), 44f),
-                str("common.back"), UiButton.Style.QUIET, () -> app.screens().pop());
+        titleWithIcon(str("records.title"), 26f, 36f, UiArt.TROPHY, width);
+        button(new Rect(24f, 28f, iconButtonWidth(str("common.back"), 170f), 44f),
+                str("common.back"), UiButton.Style.QUIET, () -> app.screens().pop())
+                .setIcon(UiArt.BACK);
 
         if (loading) {
             label(new Rect(0f, height / 2f, width, 40f), str("common.loading"), 24f,
@@ -159,8 +161,8 @@ public final class RecordsScreen extends UiScreen {
         panel(new Rect(x, y, width, height), app.theme().panelFill(),
                 app.theme().panelBorder(), 1.5f);
         label(new Rect(x + 16f, y + 8f, width * 0.30f, 30f),
-                info.title(app.strings().language()), 22f, app.theme().textPrimary(),
-                TextAlign.LEFT);
+                info.title(app.strings().language()), 22f, app.theme().gold(),
+                TextAlign.LEFT).setFace(FontFace.DISPLAY);
         label(new Rect(x + 16f, y + height - 28f, width * 0.30f, 22f),
                 Format.dateTime(score.achievedAt()), 15f, app.theme().textSecondary(),
                 TextAlign.LEFT);
@@ -170,10 +172,10 @@ public final class RecordsScreen extends UiScreen {
                 Format.time(score.bestTimeMs()), 20f, app.theme().textSecondary(),
                 TextAlign.LEFT);
         String playLabel = str("common.play");
-        float playWidth = buttonWidth(playLabel, 144f);
+        float playWidth = iconButtonWidth(playLabel, 144f);
         button(new Rect(x + width - playWidth - 16f, y + (height - 42f) / 2f, playWidth, 42f),
                 playLabel, UiButton.Style.QUIET,
-                () -> openGame(info.code()));
+                () -> openGame(info.code())).setIcon(UiArt.PLAY);
     }
 
     private void layoutDetail(float width, float height) {
@@ -184,15 +186,15 @@ public final class RecordsScreen extends UiScreen {
             }
         }
         String title = info == null ? selectedCode : info.title(app.strings().language());
-        label(new Rect(0f, 30f, width, 52f), title, 36f,
-                app.theme().textPrimary(), TextAlign.CENTER);
-        button(new Rect(24f, 30f, buttonWidth(str("common.back"), 140f), 44f),
+        label(new Rect(0f, 30f, width, 52f), title, 36f, app.theme().gold(),
+                TextAlign.CENTER).setFace(FontFace.DISPLAY);
+        button(new Rect(24f, 30f, iconButtonWidth(str("common.back"), 170f), 44f),
                 str("common.back"), UiButton.Style.QUIET, () -> {
                     selectedCode = null;
                     shownSummary = null;
                     allMode = false;
                     invalidate();
-                });
+                }).setIcon(UiArt.BACK);
         String bestTab = str("records.bestTab");
         String allTab = str("records.allTab");
         float tabWidth = uniformButtonWidth(256f, bestTab, allTab);
@@ -299,10 +301,10 @@ public final class RecordsScreen extends UiScreen {
                     Format.dateTime(run.finishedAt()), 16f, app.theme().textSecondary(),
                     TextAlign.LEFT);
             String playLabel = str("common.play");
-            float playWidth = buttonWidth(playLabel, 144f);
+            float playWidth = iconButtonWidth(playLabel, 144f);
             button(new Rect(margin + (width - margin * 2f) - playWidth - 16f, y + 7f,
                     playWidth, 38f), playLabel, UiButton.Style.QUIET,
-                    () -> openRun(run.id()));
+                    () -> openRun(run.id())).setIcon(UiArt.PLAY);
             y += rowHeight + gap;
         }
     }

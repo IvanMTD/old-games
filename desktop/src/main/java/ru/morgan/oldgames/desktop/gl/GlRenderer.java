@@ -24,12 +24,15 @@ import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryStack;
 
 import ru.morgan.oldgames.core.render.Camera;
+import ru.morgan.oldgames.core.render.FontFace;
 import ru.morgan.oldgames.core.render.Lighting;
 import ru.morgan.oldgames.core.render.Material;
 import ru.morgan.oldgames.core.render.Renderer;
 import ru.morgan.oldgames.core.render.Sprite;
 import ru.morgan.oldgames.core.render.TextAlign;
+import ru.morgan.oldgames.core.render.UiArt;
 import ru.morgan.oldgames.core.render.UiRenderer;
+import ru.morgan.oldgames.core.render.UiSurface;
 import ru.morgan.oldgames.core.render.WorldScale;
 import ru.morgan.oldgames.desktop.DesktopWindow;
 
@@ -622,6 +625,11 @@ public final class GlRenderer implements Renderer, UiRenderer {
             }
             """;
 
+    /**
+     * Цвет текстуры нужен художественным поверхностям и значкам; фон UI-квадов
+     * остаётся белым, поэтому текст и заливки выглядят как раньше, а плитки
+     * кнопок и логотип получают свой рисунок.
+     */
     private static final String FRAGMENT_UI = """
             #version 330 core
             in vec2 vUV;
@@ -629,8 +637,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
             uniform sampler2D uTexture;
             out vec4 outColor;
             void main() {
-                float alpha = texture(uTexture, vUV).a;
-                outColor = vec4(vColor.rgb, vColor.a * alpha);
+                vec4 texel = texture(uTexture, vUV);
+                outColor = vec4(vColor.rgb * texel.rgb, vColor.a * texel.a);
             }
             """;
 
@@ -682,6 +690,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
 
     private final DesktopWindow window;
     private final FontAtlas font;
+    private final UiStyle uiStyle;
+    private final Branding branding;
     private final Textures textures;
     private final int program3d;
     private final int programDepth;
@@ -750,6 +760,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
     public GlRenderer(DesktopWindow window) {
         this.window = window;
         this.font = new FontAtlas();
+        this.uiStyle = new UiStyle();
+        this.branding = new Branding();
         this.textures = new Textures();
         this.program3d = compile(VERTEX_3D, FRAGMENT_3D);
         this.programDepth = compile(VERTEX_DEPTH, FRAGMENT_DEPTH);
@@ -1619,19 +1631,25 @@ public final class GlRenderer implements Renderer, UiRenderer {
 
     @Override
     public void text(String text, float x, float y, float sizeDp, int argb, TextAlign align) {
+        text(text, x, y, sizeDp, argb, align, FontFace.BODY);
+    }
+
+    @Override
+    public void text(String text, float x, float y, float sizeDp, int argb, TextAlign align,
+                     FontFace face) {
         if (text == null || text.isEmpty() || sizeDp <= 0f) {
             return;
         }
         ensureUiPass();
         float scaleDp = sizeDp / FontAtlas.FONT_SIZE;
-        float totalWidth = font.textWidth(text, sizeDp);
+        float totalWidth = font.textWidth(text, sizeDp, face);
         float cursor = switch (align) {
             case LEFT -> x;
             case CENTER -> x - totalWidth / 2f;
             case RIGHT -> x - totalWidth;
         };
         for (int i = 0; i < text.length(); i++) {
-            FontAtlas.Glyph glyph = font.glyph(text.charAt(i));
+            FontAtlas.Glyph glyph = font.glyph(text.charAt(i), face);
             if (glyph == null) {
                 continue;
             }
@@ -1649,12 +1667,100 @@ public final class GlRenderer implements Renderer, UiRenderer {
 
     @Override
     public float textWidth(String text, float sizeDp) {
-        return font.textWidth(text, sizeDp);
+        return font.textWidth(text, sizeDp, FontFace.BODY);
+    }
+
+    @Override
+    public float textWidth(String text, float sizeDp, FontFace face) {
+        return font.textWidth(text, sizeDp, face);
     }
 
     @Override
     public float lineHeight(float sizeDp) {
-        return font.lineHeight(sizeDp);
+        return font.lineHeight(sizeDp, FontFace.BODY);
+    }
+
+    @Override
+    public float lineHeight(float sizeDp, FontFace face) {
+        return font.lineHeight(sizeDp, face);
+    }
+
+    @Override
+    public void surface(UiSurface surface, float x, float y, float widthDp, float heightDp) {
+        if (widthDp <= 0f || heightDp <= 0f) {
+            return;
+        }
+        UiStyle.Region region = uiStyle.region(surface);
+        if (region == null) {
+            return;
+        }
+        float corner = Math.min(uiStyle.cornerDp(surface), Math.min(widthDp, heightDp) / 2f);
+        float fraction = UiStyle.CORNER_FRACTION;
+        float spanU = region.u1() - region.u0();
+        float spanV = region.v1() - region.v0();
+        float[] xs = {x, x + corner, x + widthDp - corner, x + widthDp};
+        float[] ys = {y, y + corner, y + heightDp - corner, y + heightDp};
+        float[] us = {region.u0(), region.u0() + spanU * fraction,
+                region.u1() - spanU * fraction, region.u1()};
+        float[] vs = {region.v0(), region.v0() + spanV * fraction,
+                region.v1() - spanV * fraction, region.v1()};
+        bindUiTexture(uiStyle.textureId());
+        for (int row = 0; row < 3; row++) {
+            for (int column = 0; column < 3; column++) {
+                addQuad(xs[column], ys[row], xs[column + 1] - xs[column],
+                        ys[row + 1] - ys[row], us[column], vs[row],
+                        us[column + 1], vs[row + 1], 0xFFFFFFFF);
+            }
+        }
+        restoreUiTexture();
+    }
+
+    @Override
+    public void art(UiArt art, float x, float y, float widthDp, float heightDp, int argb) {
+        if (art == null || widthDp <= 0f || heightDp <= 0f) {
+            return;
+        }
+        if (art == UiArt.LOGO) {
+            if (branding.logoTextureId() == 0) {
+                return;
+            }
+            bindUiTexture(branding.logoTextureId());
+            addQuad(x, y, widthDp, heightDp, 0f, 0f, 1f, 1f, argb);
+            restoreUiTexture();
+            return;
+        }
+        Branding.Region region = branding.region(art);
+        if (region == null || branding.iconTextureId() == 0) {
+            return;
+        }
+        bindUiTexture(branding.iconTextureId());
+        addQuad(x, y, widthDp, heightDp, region.u0(), region.v0(),
+                region.u1(), region.v1(), argb);
+        restoreUiTexture();
+    }
+
+    @Override
+    public boolean hasArt(UiArt art) {
+        if (art == null) {
+            return false;
+        }
+        if (art == UiArt.LOGO) {
+            return branding.logoTextureId() != 0;
+        }
+        return branding.iconTextureId() != 0 && branding.region(art) != null;
+    }
+
+    /** Переключает текстуру UI-батча: накопленные вершины рисуются прежней. */
+    private void bindUiTexture(int texture) {
+        ensureUiPass();
+        flushUi();
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+    }
+
+    /** Возвращает атлас шрифта, чтобы следующий текст шёл с ним. */
+    private void restoreUiTexture() {
+        flushUi();
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, font.textureId());
     }
 
     @Override
@@ -1771,6 +1877,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
         GL20.glDeleteProgram(programSprite);
         GL20.glDeleteProgram(programUi);
         font.dispose();
+        uiStyle.close();
+        branding.close();
     }
 
     private void uploadMatrix(int location, Matrix4f matrix) {
