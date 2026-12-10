@@ -13,10 +13,10 @@ import ru.morgan.oldgames.core.render.WorldScale;
  * процедурная фигура в золотых доспехах из примитивов ядра. Щит, искры и выпад
  * всегда рисуются кодом, поэтому щит точно стоит на линии удара.
  *
- * <p>Гном стоит у внешнего края стола, за игровым полем: тело уходит за стол,
- * щитовая рука вынесена вперёд, вторая отведена назад. В покое щит плавно
- * покачивается, при ударе гном подаётся корпусом, а щит наклоняется к нему и
- * возвращается пружиной.</p>
+ * <p>Гном стоит за щитом: щитовая рука вынесена вперёд, ладонь лежит на
+ * тыльной плоскости щита, свободная рука согнута — локоть за корпусом, кисть
+ * на уровне пояса. В покое щит плавно покачивается, при ударе гном подаётся
+ * корпусом, а щит наклоняется к нему и возвращается пружиной.</p>
  */
 final class PongGnome {
 
@@ -33,10 +33,21 @@ final class PongGnome {
     static final float HEIGHT_UNITS = WorldScale.units(WorldScale.GNOME_HEIGHT_METERS);
     private static final float NOMINAL_HEIGHT = 2.9f;
     private static final float SHIELD_ARM_REACH = 1.20f;
-    private static final float NEAR_SIDE_OFFSET = 1.30f;
+    /**
+     * Насколько корпус гнома отстоит от линии щита: 1,25 мировых единиц
+     * (0,375 м). Клип ставит кисть щитовой руки на плоскость щита (запястье в
+     * 0,303 м, ладонь в 0,351 м перед началом модели), а задняя плоскость
+     * щита — это {@code PADDLE_X + 0.08} (толщина 0,2, сдвиг 0,02). Числа
+     * клипа и это смещение связаны: менять их нужно вместе.
+     */
+    private static final float BODY_BEHIND_PADDLE = 1.25f;
+    /** Смещение корпуса к ближнему краю стола: гном стоит чуть впереди щита. */
+    private static final float NEAR_SIDE_OFFSET = 0.90f;
     private static final float SHIELD_DEPTH = 0.20f;
     /** Замах супер-удара: щит уходит к груди и раскрывается на выпаде. */
-    private static final float CHARGE_PULL = 0.55f;
+    private static final float CHARGE_PULL = 0.20f;
+    /** Наклон щита на замахе; больше 0,2 рад протаскивает щит сквозь кисть. */
+    private static final float CHARGE_TILT = 0.20f;
     private static final float SUPER_THRUST = 0.48f;
     private static final float SUPER_ARM_EXTRA = 0.30f;
 
@@ -87,7 +98,9 @@ final class PongGnome {
         float power = pose.power();
         float lunge = -side * 0.15f * bash;
         // На замахе корпус отходит от стола, на супер-выпаде подаётся вперёд.
-        float bodyX = side * (PongArena.PADDLE_X + SHIELD_ARM_REACH * scale - 0.22f)
+        // Гном стоит за щитом: корпус ближе к линии удара, чем раньше, чтобы
+        // вытянутая к щиту рука читалась как хват, а не как доставание.
+        float bodyX = side * (PongArena.PADDLE_X + BODY_BEHIND_PADDLE)
                 + lunge + side * 0.20f * charge;
         // Боковой шаг: корпус покачивается в такт переступанию, щит остаётся
         // на линии удара, поэтому двигается только тело.
@@ -158,7 +171,7 @@ final class PongGnome {
         float z = paddleZ;
         // Наклон к гному: положительный tilt двигает верх щита к телу, на
         // замахе щит дополнительно доворачивается к груди.
-        float roll = -side * (tilt + 0.42f * charge);
+        float roll = -side * (tilt + CHARGE_TILT * charge);
         float cos = (float) Math.cos(roll);
         float sin = (float) Math.sin(roll);
 
