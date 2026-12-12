@@ -110,6 +110,7 @@ OFL-файлов в `assets/fonts` (`desktop/gl/FontAtlas.java`). Логотип
 
 | Ассет | Файлы | Исходник |
 |---|---|---|
+| Треллис-гном — игрок (анимированный) | `assets/models/player_trellis_animated.glb` | `D:\BLENDER\dwarf_warrior\trellis-bfcd5000` (Blender 5.3.1) |
 | Треллис-берсерк — враг (анимированный) | `assets/models/berserker_trellis_animated.glb` | `D:\BLENDER\berserker_gnome\trellis-b8130515` (Blender 5.3.1) |
 | Гном-воин по референсу (анимированный) | `assets/models/dwarf_warrior_animated.glb` | `D:\BLENDER\dwarf_warrior\exports\dwarf_warrior_animated_lod0.glb` (Blender 5.3.1) |
 | Гном-воин по референсу (блокаут) | `assets/models/dwarf_warrior.mesh` + `dwarf_warrior_palette.png`; исходник `dwarf_warrior.glb` | `D:\BLENDER\dwarf_warrior` (Blender 5.3.1) |
@@ -119,6 +120,17 @@ OFL-файлов в `assets/fonts` (`desktop/gl/FontAtlas.java`). Логотип
 здесь. Блокаут собран по референс-листу пользователя: 45 деталей, ~10,9k
 треугольников после применения Bevel, рост 1,50 м, T-поза, без скелета и
 анимации; палитра упакована в один атлас 256×128.
+
+Треллис-гном — image-to-3D меш оператора (`trellis-bfcd5000.obj` +
+текстура 1024²). Вершины тоже были разбиты по UV-швам (8 640 при 5 467
+уникальных позициях, 5 736 граничных рёбер), поэтому меш сварен по позиции
+(8 640 → 5 467, UV-петли сохранены) и получил авто-веса на 22 кости без
+несвязанных вершин. Рост приведён к конвенции 1,50 м, кости посажены по
+суставам меша (плечо, локоть, запястье, таз, колено, стопа), клипы те же:
+`Blocking`, `Guard_Shuffle` и `Block_Hit` (30 fps). Атлас апскейлен с 1024²
+до 2048² (Lanczos + unsharp), в GLB один diffuse-PNG; 10 945 треугольников,
+5,7 МБ. Формат и клипы проверяет `PlayerTrellisAnimatedModelTest`, до/после —
+[docs/screenshots/trellis-player](screenshots/trellis-player/README.md).
 
 Треллис-берсерк — image-to-3D меш оператора (`trellis-b8130515.obj` +
 текстура 1024²). В OBJ уже был UV-атлас, но вершины были разбиты по швам
@@ -147,13 +159,14 @@ diffuse-текстуру. 23 481 вершина, 19 992 треугольника
 так, чтобы щит не проходил сквозь кисть. До/после — 
 [docs/screenshots/dwarf-pose](screenshots/dwarf-pose/README.md).
 
-В игре `PongGnome` сначала проверяет `berserker_trellis_animated.glb` — но
-только на стороне противника (`side > 0`): новый берсерк пока враг, игрок
-остаётся прежним гномом. Дальше — `dwarf_warrior_animated.glb`: если файл
-есть, рисуется скелетная анимация с кросс-фейдом стойка↔шаг↔удар. Если файла
-нет — статичная T-поза `dwarf_warrior.mesh`, затем прежняя скелетная модель
-`gnome_guard` и, наконец, процедурная фигура из примитивов. Щит, искры и
-выпад по-прежнему рисуются кодом.
+В игре `PongGnome` треллис-модели стоят каждая на своей стороне:
+`player_trellis_animated.glb` — на стороне игрока (`side < 0`),
+`berserker_trellis_animated.glb` — на стороне противника (`side > 0`).
+Дальше — общий фолбэк `dwarf_warrior_animated.glb`: если файл есть, рисуется
+скелетная анимация с кросс-фейдом стойка↔шаг↔удар. Если файла нет — статичная
+T-поза `dwarf_warrior.mesh`, затем прежняя скелетная модель `gnome_guard` и,
+наконец, процедурная фигура из примитивов. Щит, искры и выпад по-прежнему
+рисуются кодом.
 
 ### 2.8. Брендинг и шрифты
 

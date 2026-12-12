@@ -6,10 +6,11 @@ import ru.morgan.oldgames.core.render.WorldScale;
 
 /**
  * Гном-щитоносец: воин с большим круглым золотым щитом. Если в поставке есть
- * треллис-модель {@code berserker_trellis_animated}, фигуру рисует она: риг
- * на 22 кости, клипы {@code Blocking}, {@code Guard_Shuffle} и
- * {@code Block_Hit}. Фолбэки: анимированный гном {@code dwarf_warrior_animated}
- * (та же схема клипов), статичный блокаут {@code dwarf_warrior}, прежняя модель
+ * треллис-модель игрока {@code player_trellis_animated} или противника
+ * {@code berserker_trellis_animated}, фигуру рисует она: риг на 22 кости,
+ * клипы {@code Blocking}, {@code Guard_Shuffle} и {@code Block_Hit}.
+ * Фолбэки: анимированный гном {@code dwarf_warrior_animated} (та же схема
+ * клипов), статичный блокаут {@code dwarf_warrior}, прежняя модель
  * {@code gnome_guard} и, наконец, процедурная фигура в золотых доспехах из
  * примитивов ядра. Щит, искры и выпад всегда рисуются кодом, поэтому щит точно
  * стоит на линии удара.
@@ -28,6 +29,13 @@ final class PongGnome {
      * противник; собран в {@code D:\BLENDER\berserker_gnome\trellis-b8130515}.
      */
     static final String TRELLIS_MODEL_ID = "berserker_trellis_animated";
+    /**
+     * Треллис-модель игрока — первый гном оператора: один меш из image-to-3D,
+     * 22-костный риг, клипы Понга и атлас 2048². Собрана в
+     * {@code D:\BLENDER\dwarf_warrior\trellis-bfcd5000} по тому же пайплайну,
+     * что берсерк-враг.
+     */
+    static final String PLAYER_TRELLIS_MODEL_ID = "player_trellis_animated";
     /** Анимированный гном-воин по референсу: риг, клипы и albedo-атлас. */
     static final String ANIMATED_MODEL_ID = "dwarf_warrior_animated";
     /** Статичный блокаут по референсу (T-поза, без рига) — первый фолбэк. */
@@ -121,9 +129,12 @@ final class PongGnome {
 
         drawShield(renderer, side, paddleZ, shieldRadius, bash, pose.tilt(),
                 charge, power, timeSeconds, phase);
-        // Новый треллис-берсерк стоит только на стороне противника (side > 0):
-        // это отдельная модель со своим характером, игрок пока со старым гномом.
-        if (side > 0f && renderer.hasAnimatedModel(TRELLIS_MODEL_ID)) {
+        // Треллис-модели стоят каждая на своей стороне: игрок — на стороне
+        // side < 0, берсерк — на стороне противника side > 0.
+        if (side < 0f && renderer.hasAnimatedModel(PLAYER_TRELLIS_MODEL_ID)) {
+            drawAnimatedBody(renderer, side, bodyX, baseY, bodyZ, height, pose,
+                    PLAYER_TRELLIS_MODEL_ID);
+        } else if (side > 0f && renderer.hasAnimatedModel(TRELLIS_MODEL_ID)) {
             drawAnimatedBody(renderer, side, bodyX, baseY, bodyZ, height, pose,
                     TRELLIS_MODEL_ID);
         } else if (renderer.hasAnimatedModel(ANIMATED_MODEL_ID)) {
