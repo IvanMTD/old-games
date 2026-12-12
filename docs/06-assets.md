@@ -143,6 +143,11 @@ OFL-файлов в `assets/fonts` (`desktop/gl/FontAtlas.java`). Логотип
 Формат и клипы проверяет `TrellisBerserkerAnimatedModelTest`, до/после —
 [docs/screenshots/trellis-berserker](screenshots/trellis-berserker/README.md).
 
+Щитовая рука берсерка: локоть опущен и отведён назад, ладонь прижата к
+тыльной плоскости щита. Кость плеча больше не разворачивается на 47°, а веса
+кисти перераспределены на `hand.L/R` — иначе запястье не гнулось. Аудит костей
+и до/после — [docs/screenshots/berserker-arm](screenshots/berserker-arm/README.md).
+
 Анимированная версия — тот же гном с ригом на 22 узла и клипами
 `Blocking`, `Guard_Shuffle` и `Block_Hit`. Из экспорта Blender в поставку
 уходит компактный GLB: albedo-атлас уменьшен до 2048², а normal и ORM
