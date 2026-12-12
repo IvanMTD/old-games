@@ -18,7 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Треллис-берсерк из {@code assets/models/berserker_trellis_animated.glb}
  * читается тем же Assimp-конвейером, что и прежний гном-воин: цельный меш,
- * 22-костный риг, три клипа Понга и albedo-атлас 2048² для шейдера скиннинга.
+ * 20-костный риг (кисть — часть предплечья), три клипа Понга и albedo-атлас
+ * 2048² для шейдера скиннинга.
  */
 class TrellisBerserkerAnimatedModelTest {
 
