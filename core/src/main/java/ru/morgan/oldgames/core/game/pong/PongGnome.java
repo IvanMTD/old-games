@@ -7,7 +7,7 @@ import ru.morgan.oldgames.core.render.WorldScale;
 /**
  * Гном-щитоносец: воин с большим круглым золотым щитом. Если в поставке есть
  * треллис-модель игрока {@code player_trellis_animated} или противника
- * {@code berserker_trellis_animated}, фигуру рисует она: риг на 22 кости,
+ * {@code berserker_trellis_animated}, фигуру рисует она: риг на 20 костей,
  * клипы {@code Blocking}, {@code Guard_Shuffle} и {@code Block_Hit}.
  * Фолбэки: анимированный гном {@code dwarf_warrior_animated} (та же схема
  * клипов), статичный блокаут {@code dwarf_warrior}, прежняя модель
@@ -25,13 +25,14 @@ final class PongGnome {
     static final String MODEL_ID = "gnome_guard";
     /**
      * Треллис-берсерк — наша модель по референс-листу: один меш из
-     * image-to-3D, 22-костный риг, клипы Понга и атлас 2048². Основной
-     * противник; собран в {@code D:\BLENDER\berserker_gnome\trellis-b8130515}.
+     * image-to-3D, 20-костный риг (кисть — часть предплечья), клипы Понга и
+     * атлас 2048². Основной противник; собран в
+     * {@code D:\BLENDER\berserker_gnome\trellis-b8130515}.
      */
     static final String TRELLIS_MODEL_ID = "berserker_trellis_animated";
     /**
      * Треллис-модель игрока — первый гном оператора: один меш из image-to-3D,
-     * 22-костный риг, клипы Понга и атлас 2048². Собрана в
+     * 20-костный риг, клипы Понга и атлас 2048². Собрана в
      * {@code D:\BLENDER\dwarf_warrior\trellis-bfcd5000} по тому же пайплайну,
      * что берсерк-враг.
      */

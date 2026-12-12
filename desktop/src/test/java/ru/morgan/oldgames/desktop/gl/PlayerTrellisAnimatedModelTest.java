@@ -17,8 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Треллис-модель игрока из {@code assets/models/player_trellis_animated.glb}
- * читается тем же Assimp-конвейером, что и враг: цельный меш, 22-костный риг,
- * три клипа Понга и albedo-атлас 2048² для шейдера скиннинга.
+ * читается тем же Assimp-конвейером, что и враг: цельный меш, 20-костный риг
+ * (кисть — часть предплечья), три клипа Понга и albedo-атлас 2048² для
+ * шейдера скиннинга.
  */
 class PlayerTrellisAnimatedModelTest {
 
