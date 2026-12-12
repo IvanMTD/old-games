@@ -110,6 +110,7 @@ OFL-файлов в `assets/fonts` (`desktop/gl/FontAtlas.java`). Логотип
 
 | Ассет | Файлы | Исходник |
 |---|---|---|
+| Треллис-берсерк — враг (анимированный) | `assets/models/berserker_trellis_animated.glb` | `D:\BLENDER\berserker_gnome\trellis-b8130515` (Blender 5.3.1) |
 | Гном-воин по референсу (анимированный) | `assets/models/dwarf_warrior_animated.glb` | `D:\BLENDER\dwarf_warrior\exports\dwarf_warrior_animated_lod0.glb` (Blender 5.3.1) |
 | Гном-воин по референсу (блокаут) | `assets/models/dwarf_warrior.mesh` + `dwarf_warrior_palette.png`; исходник `dwarf_warrior.glb` | `D:\BLENDER\dwarf_warrior` (Blender 5.3.1) |
 
@@ -118,6 +119,17 @@ OFL-файлов в `assets/fonts` (`desktop/gl/FontAtlas.java`). Логотип
 здесь. Блокаут собран по референс-листу пользователя: 45 деталей, ~10,9k
 треугольников после применения Bevel, рост 1,50 м, T-поза, без скелета и
 анимации; палитра упакована в один атлас 256×128.
+
+Треллис-берсерк — image-to-3D меш оператора (`trellis-b8130515.obj` +
+текстура 1024²). В OBJ уже был UV-атлас, но вершины были разбиты по швам
+(16 549 вершин, 520 оболочек, 10 096 граничных рёбер), поэтому авто-скиннинг
+не находил решения; меш сварен по позиции (16 549 → 10 994, UV-петли
+сохранены), после чего легли авто-веса на 22 кости. Рост приведён к
+конвенции 1,50 м. Клипы те же, что у прежнего воина: `Blocking`,
+`Guard_Shuffle` и `Block_Hit` (30 fps). Атлас апскейлен с 1024² до 2048²
+(Lanczos + unsharp), в GLB один diffuse-PNG; 22 034 треугольника, 7,1 МБ.
+Формат и клипы проверяет `TrellisBerserkerAnimatedModelTest`, до/после —
+[docs/screenshots/trellis-berserker](screenshots/trellis-berserker/README.md).
 
 Анимированная версия — тот же гном с ригом на 22 узла и клипами
 `Blocking`, `Guard_Shuffle` и `Block_Hit`. Из экспорта Blender в поставку
@@ -135,7 +147,9 @@ diffuse-текстуру. 23 481 вершина, 19 992 треугольника
 так, чтобы щит не проходил сквозь кисть. До/после — 
 [docs/screenshots/dwarf-pose](screenshots/dwarf-pose/README.md).
 
-В игре `PongGnome` сначала проверяет `dwarf_warrior_animated.glb`: если файл
+В игре `PongGnome` сначала проверяет `berserker_trellis_animated.glb` — но
+только на стороне противника (`side > 0`): новый берсерк пока враг, игрок
+остаётся прежним гномом. Дальше — `dwarf_warrior_animated.glb`: если файл
 есть, рисуется скелетная анимация с кросс-фейдом стойка↔шаг↔удар. Если файла
 нет — статичная T-поза `dwarf_warrior.mesh`, затем прежняя скелетная модель
 `gnome_guard` и, наконец, процедурная фигура из примитивов. Щит, искры и
