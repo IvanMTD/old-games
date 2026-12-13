@@ -190,6 +190,7 @@ docs/        # проектные документы M0 и спецификац�
 | [docs/08-m1-implementation.md](docs/08-m1-implementation.md) | Что реализовано в M1, отклонения от проекта, кодировки, проверки |
 | [docs/games/PONG.md](docs/games/PONG.md) | Управление, параметры 10 уровней, цена гола, замеры времени и ограничения M1 |
 | [docs/09-world-scale.md](docs/09-world-scale.md) | Масштаб мира и пропорции: гном 1,5 м, кирпич, доски, свечи, знамёна, период текстур |
+| [docs/10-pbr-retexture.md](docs/10-pbr-retexture.md) | PBR-ретекстуринг треллис-моделей: что дают референсы, замеры атласа 2048², лицо, варианты и оценка |
 | [installer/README.md](installer/README.md) | Сборка `setup.exe`: встроенная Java, мастер, ярлык, проверка установки |
 | [db/migration/V1__init.sql](db/migration/V1__init.sql) | DDL начальной схемы H2 (проверен на H2 2.3.232) |
 
