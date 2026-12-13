@@ -17,20 +17,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Треллис-модель игрока из {@code assets/models/player_trellis_animated.glb}
- * читается тем же Assimp-конвейером, что и враг: цельный меш, 20-костный риг
- * (кисть — часть предплечья), три клипа Понга и albedo-атлас 2048² для
- * шейдера скиннинга.
+ * читается тем же Assimp-конвейером, что и враг: цельный меш, исправленный
+ * оператором 34-костный риг (пальцы — отдельные кости) и пять клипов Понга:
+ * боевая стойка, отбивание, шаги вверх/вниз и супер-удар. Albedo-атлас —
+ * 2048² для шейдера скиннинга.
  */
 class PlayerTrellisAnimatedModelTest {
 
+    private static final String[] CLIPS = {"combat posture", "beating",
+            "move up", "move down", "super strike"};
+
     @Test
     void loadsRigClipsAndAlbedo() throws Exception {
-        SkinnedModelData data = SkinnedModelData.load(model());
+        SkinnedModelData data = SkinnedModelData.load(
+                model("player_trellis_animated.glb"));
 
         assertFalse(data.meshes().isEmpty(), "нет мешей со скелетом");
-        assertTrue(data.boneCount() >= 20 && data.boneCount() <= 22,
-                "неожиданное число костей: " + data.boneCount());
-        for (String clip : new String[] {"Blocking", "Guard_Shuffle", "Block_Hit"}) {
+        assertEquals(34, data.boneCount(),
+                "исправленный риг оператора — 34 кости с пальцами");
+        for (String clip : CLIPS) {
             assertTrue(data.clipNames().contains(clip), "нет клипа " + clip);
         }
         assertEquals(1.50f, data.height(), 0.02f,
@@ -48,8 +53,9 @@ class PlayerTrellisAnimatedModelTest {
 
     @Test
     void clipsMoveTheSkeletonWithoutNaN() throws Exception {
-        SkinnedModelData data = SkinnedModelData.load(model());
-        for (String name : new String[] {"Blocking", "Guard_Shuffle", "Block_Hit"}) {
+        SkinnedModelData data = SkinnedModelData.load(
+                model("player_trellis_animated.glb"));
+        for (String name : CLIPS) {
             SkinnedModelData.Clip clip = data.clip(name);
             float[] first = new float[data.boneCount() * 16];
             float[] second = new float[data.boneCount() * 16];
@@ -64,13 +70,13 @@ class PlayerTrellisAnimatedModelTest {
         }
     }
 
-    private static Path model() {
+    private static Path model(String file) {
         Path root = Path.of("").toAbsolutePath();
         while (root != null && !Files.exists(root.resolve("assets").resolve("manifest.json"))) {
             root = root.getParent();
         }
         assertNotNull(root, "не найден корень репозитория");
-        return root.resolve("assets").resolve("models")
-                .resolve("player_trellis_animated.glb");
+        return root.resolve("assets").resolve("models").resolve(file);
     }
 }
+

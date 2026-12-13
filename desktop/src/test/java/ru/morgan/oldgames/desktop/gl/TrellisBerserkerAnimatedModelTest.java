@@ -17,20 +17,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Треллис-берсерк из {@code assets/models/berserker_trellis_animated.glb}
- * читается тем же Assimp-конвейером, что и прежний гном-воин: цельный меш,
- * 20-костный риг (кисть — часть предплечья), три клипа Понга и albedo-атлас
- * 2048² для шейдера скиннинга.
+ * читается тем же Assimp-конвейером, что и прежний гном-воин: цельный меш и
+ * albedo-атлас 2048². Скелет и клипы у берсерка те же, что у игрока: тикет
+ * переносит исправленный 34-костный риг оператора и его пять клипов Понга на
+ * вторую модель.
  */
 class TrellisBerserkerAnimatedModelTest {
+
+    private static final String[] CLIPS = {"combat posture", "beating",
+            "move up", "move down", "super strike"};
 
     @Test
     void loadsRigClipsAndAlbedo() throws Exception {
         SkinnedModelData data = SkinnedModelData.load(model());
 
         assertFalse(data.meshes().isEmpty(), "нет мешей со скелетом");
-        assertTrue(data.boneCount() >= 20 && data.boneCount() <= 22,
-                "неожиданное число костей: " + data.boneCount());
-        for (String clip : new String[] {"Blocking", "Guard_Shuffle", "Block_Hit"}) {
+        assertEquals(34, data.boneCount(),
+                "риг берсерка повторяет исправленный риг игрока");
+        for (String clip : CLIPS) {
             assertTrue(data.clipNames().contains(clip), "нет клипа " + clip);
         }
         assertEquals(1.50f, data.height(), 0.02f,
@@ -47,9 +51,22 @@ class TrellisBerserkerAnimatedModelTest {
     }
 
     @Test
+    void skeletonAndClipsMatchThePlayer() throws Exception {
+        SkinnedModelData player = SkinnedModelData.load(
+                model("player_trellis_animated.glb"));
+        SkinnedModelData berserker = SkinnedModelData.load(
+                model("berserker_trellis_animated.glb"));
+
+        assertEquals(player.boneCount(), berserker.boneCount(),
+                "у берсерка должен быть тот же скелет, что у игрока");
+        assertEquals(player.clipNames(), berserker.clipNames(),
+                "у берсерка тот же набор клипов, что у игрока");
+    }
+
+    @Test
     void clipsMoveTheSkeletonWithoutNaN() throws Exception {
         SkinnedModelData data = SkinnedModelData.load(model());
-        for (String name : new String[] {"Blocking", "Guard_Shuffle", "Block_Hit"}) {
+        for (String name : CLIPS) {
             SkinnedModelData.Clip clip = data.clip(name);
             float[] first = new float[data.boneCount() * 16];
             float[] second = new float[data.boneCount() * 16];
@@ -65,12 +82,15 @@ class TrellisBerserkerAnimatedModelTest {
     }
 
     private static Path model() {
+        return model("berserker_trellis_animated.glb");
+    }
+
+    private static Path model(String file) {
         Path root = Path.of("").toAbsolutePath();
         while (root != null && !Files.exists(root.resolve("assets").resolve("manifest.json"))) {
             root = root.getParent();
         }
         assertNotNull(root, "не найден корень репозитория");
-        return root.resolve("assets").resolve("models")
-                .resolve("berserker_trellis_animated.glb");
+        return root.resolve("assets").resolve("models").resolve(file);
     }
 }

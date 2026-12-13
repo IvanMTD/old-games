@@ -38,9 +38,15 @@ final class PongScene {
     private static final float CONTACT_X = PongArena.PADDLE_X
             - PongArena.PADDLE_HALF_THICKNESS - PongArena.BALL_RADIUS;
     private static final float BASH_DECAY = 3.4f;
-    /** Клип Block_Hit проигрывается ~0,3 с — столько же длится выпад щитом. */
-    private static final double BASH_ANIMATION_SECONDS = 0.32d;
-    private static final float SHUFFLE_CYCLE_SECONDS = 1.067f;
+    /**
+     * Клипы {@code beating} и {@code super strike} — по 40 кадров при 30 fps
+     * (1,33 с). Клип играет один раз от начала до конца, поэтому у отбивания и
+     * супер-удара свои таймеры, а {@code bash} остаётся физикой щита.
+     */
+    private static final float DEFLECT_ANIMATION_SECONDS = 40f / 30f;
+    private static final float SUPER_ANIMATION_SECONDS = 40f / 30f;
+    /** Клипы шага {@code move up}/{@code move down} — 20 кадров, 0,67 с. */
+    private static final float SHUFFLE_CYCLE_SECONDS = 20f / 30f;
     private static final float SHUFFLE_DISTANCE = 1.2f;
     private static final float SHUFFLE_MAX_RATE = 2.6f;
     private static final float MOVE_SPEED_THRESHOLD = 0.25f;
@@ -59,8 +65,8 @@ final class PongScene {
     private final List<TrailPoint> trail = new ArrayList<>();
     private final Lighting.PointLight ballLight = new Lighting.PointLight(
             new Vector3f(), new Vector3f(BALL_COLOR), BALL_LIGHT_RADIUS);
-    private final GnomeState left = new GnomeState();
-    private final GnomeState right = new GnomeState();
+    private final GnomeState left = new GnomeState(-1f);
+    private final GnomeState right = new GnomeState(1f);
     private final PongCamera camera = new PongCamera();
     private boolean hasLast;
     private float lastX;
@@ -151,7 +157,7 @@ final class PongScene {
         left.cancelCharge();
     }
 
-    /** Состояние одного гнома: выпад/наклон, фаза шага и переход стойка↔шаг. */
+    /** Состояние одного гнома: выпад/наклон, фаза шага и клипы анимации. */
     private static final class GnomeState {
         private float bash;
         private float bashZ;
@@ -163,10 +169,23 @@ final class PongScene {
         private float charge;
         private float chargeTarget;
         private float lastZ = Float.NaN;
+        /** Направление последнего шага: +1 — вниз по экрану, -1 — вверх. */
+        private float moveDirection = -1f;
+        /** Время клипа отбивания; больше длительности — клип не играет. */
+        private float deflectTime = Float.POSITIVE_INFINITY;
+        /** Время клипа супер-удара; больше длительности — клип не играет. */
+        private float superTime = Float.POSITIVE_INFINITY;
+        /** Сторона гнома: -1 — игрок, +1 — противник (влияет на шаг). */
+        private final float side;
+
+        private GnomeState(float side) {
+            this.side = side;
+        }
 
         private void hit(float hitY) {
             bash = 1f;
             bashZ = hitY;
+            deflectTime = 0f;
             // Импульс наклоняет щит к телу; пружина возвращает его обратно.
             tiltVelocity += TILT_IMPULSE;
         }
@@ -177,6 +196,9 @@ final class PongScene {
             superBash = 1f;
             charge = 0f;
             chargeTarget = 0f;
+            // Супер-удар перекрывает обычное отбивание своим клипом.
+            deflectTime = Float.POSITIVE_INFINITY;
+            superTime = 0f;
             tiltVelocity += TILT_IMPULSE * 1.7f;
         }
 
@@ -200,6 +222,10 @@ final class PongScene {
             moveBlend += (target - moveBlend) * Math.min(1f, safeDt * MOVE_BLEND_RATE);
             moveBlend = Math.max(0f, Math.min(1f, moveBlend));
             if (moveBlend > 0.01f) {
+                // Шаг выбирается по знаку хода ракетки: вверх по экрану — W.
+                if (Math.abs(dz) > 1e-5f) {
+                    moveDirection = dz >= 0f ? 1f : -1f;
+                }
                 // Фазу ведём от пройденного пути, но ограничиваем частоту:
                 // ракетка ходит быстрее любого шага, иначе ноги «залипают».
                 float rate = Math.min(SHUFFLE_MAX_RATE,
@@ -209,6 +235,8 @@ final class PongScene {
             charge += (chargeTarget - charge) * Math.min(1f, safeDt * CHARGE_RATE);
             bash = Math.max(0f, bash - safeDt * BASH_DECAY);
             superBash = Math.max(0f, superBash - safeDt * SUPER_BASH_DECAY);
+            deflectTime += safeDt;
+            superTime += safeDt;
             float acceleration = -TILT_STIFFNESS * tilt - TILT_DAMPING * tiltVelocity;
             tiltVelocity += acceleration * safeDt;
             tilt += tiltVelocity * safeDt;
@@ -218,29 +246,32 @@ final class PongScene {
         private PongGnome.GnomePose pose(double timeSeconds) {
             float step = moveBlend > 0.01f
                     ? (phase % SHUFFLE_CYCLE_SECONDS) / SHUFFLE_CYCLE_SECONDS : 0f;
-            if (bash > 0.01f) {
-                // Во время удара основной клип — стойка/шаг, перекрытие —
-                // Block_Hit с весом bash: в момент контакта он полный, потом
-                // плавно уступает стойке.
-                String baseClip;
-                double baseTime;
-                if (moveBlend > 0.5f) {
-                    baseClip = "Guard_Shuffle";
-                    baseTime = phase;
-                } else {
-                    baseClip = "Blocking";
-                    baseTime = timeSeconds;
-                }
-                return new PongGnome.GnomePose(baseClip, baseTime,
-                        "Block_Hit", (1d - bash) * BASH_ANIMATION_SECONDS,
-                        bash, bash, tilt, charge, superBash, moveBlend, step);
+            if (superTime < SUPER_ANIMATION_SECONDS) {
+                // Супер-удар идёт своим клипом от начала до конца; щит и выпад
+                // по-прежнему считаются кодом.
+                return new PongGnome.GnomePose(PongGnome.CLIP_SUPER_STRIKE,
+                        superTime, null, 0d, 0f, bash, tilt, charge, superBash,
+                        moveBlend, step);
+            }
+            if (deflectTime < DEFLECT_ANIMATION_SECONDS) {
+                // Отбивание: клип руки и корпуса один раз, без кросс-фейда —
+                // иначе удар обрывается на середине замаха.
+                return new PongGnome.GnomePose(PongGnome.CLIP_DEFLECT,
+                        deflectTime, null, 0d, 0f, bash, tilt, charge, superBash,
+                        moveBlend, step);
             }
             if (moveBlend > 0.01f) {
-                return new PongGnome.GnomePose("Blocking", timeSeconds,
-                        "Guard_Shuffle", phase, moveBlend, 0f, tilt, charge,
-                        superBash, moveBlend, step);
+                // Клипы шага сделаны для игрока: «move up» уводит левую ногу в
+                // сторону +X модели, а противник развёрнут на 180°, поэтому
+                // ему нужен зеркальный клип, иначе шаг идёт в другую сторону.
+                boolean upClip = (moveDirection < 0f) == (side < 0f);
+                String stepClip = upClip
+                        ? PongGnome.CLIP_MOVE_UP : PongGnome.CLIP_MOVE_DOWN;
+                return new PongGnome.GnomePose(PongGnome.CLIP_IDLE, timeSeconds,
+                        stepClip, phase, moveBlend, 0f, tilt, charge, superBash,
+                        moveBlend, step);
             }
-            return new PongGnome.GnomePose("Blocking", timeSeconds,
+            return new PongGnome.GnomePose(PongGnome.CLIP_IDLE, timeSeconds,
                     null, 0d, 0f, 0f, tilt, charge, superBash, 0f, 0f);
         }
     }

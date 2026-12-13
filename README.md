@@ -122,18 +122,21 @@ offset-parallax), окружение — CC0 HDRI. Мир собран в еди
 [docs/screenshots/plaster-brick](docs/screenshots/plaster-brick/README.md).
 Напольный канделябр — CC0-модель
 латунной стойки с тремя рожками; воск, пламя и отдельный источник света на
-каждую свечу рисуются кодом. Гномы-щитоносцы в Понге — CC0-модель рыцаря KayKit
-со скелетом и клипами `Blocking`/`Guard_Shuffle`/`Block_Hit`: Assimp (`lwjgl-assimp`) читает GLB в
-рантайме, поза считается по костям, встроенная палитра модели (сталь, кожа,
-волосы, красный пояс) не перекрашивается, а ассеты находятся и при запуске не из
-корня репозитория. Если модели или
-скиннинга нет, включается прежняя процедурная фигура из примитивов. Сейчас
-поверх рыцаря включён собственный гном-воин по референсу — модель с ригом на
-22 узла и клипами `Blocking`/`Guard_Shuffle`/`Block_Hit`; в ревизии стойки
-ладонь щитовой руки лежит на щите, свободная рука согнута с локтем за
-корпусом. До/после — [docs/screenshots/dwarf-warrior](docs/screenshots/dwarf-warrior/README.md),
-[docs/screenshots/dwarf-animation](docs/screenshots/dwarf-animation/README.md),
-[docs/screenshots/dwarf-pose](docs/screenshots/dwarf-pose/README.md).
+каждую свечу рисуются кодом. Гномы-щитоносцы в Понге — собственные
+треллис-модели игрока и берсерка (`assets/models/*_trellis_animated.glb`) на
+общем риге из 34 костей (включая пальцы) с клипами `combat posture`,
+`beating`, `move up`/`move down` и `super strike`. Assimp (`lwjgl-assimp`) читает
+GLB в рантайме, поза считается по костям, встроенный атлас 2048² не
+перекрашивается, а ассеты находятся и при запуске не из корня репозитория.
+Если моделей нет, остаются CC0-рыцарь KayKit (`Idle`/`Block_Hit`), гном-воин по
+референсу с ригом на 22 узла (`Blocking`/`Guard_Shuffle`/`Block_Hit`) и, наконец,
+процедурная фигура из примитивов. До/после —
+[docs/screenshots/anim-fix](docs/screenshots/anim-fix/README.md); исторические
+итерации — [dwarf-warrior](docs/screenshots/dwarf-warrior/README.md),
+[dwarf-animation](docs/screenshots/dwarf-animation/README.md),
+[dwarf-pose](docs/screenshots/dwarf-pose/README.md),
+[knight-textures](docs/screenshots/knight-textures/README.md) и
+[gnome-reference](docs/screenshots/gnome-reference/README.md).
 До/после и
 ограничения скелетной модели — [docs/screenshots/assimp](docs/screenshots/assimp/README.md),
 [docs/screenshots/knight-textures](docs/screenshots/knight-textures/README.md),

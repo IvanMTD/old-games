@@ -7,13 +7,14 @@ import ru.morgan.oldgames.core.render.WorldScale;
 /**
  * Гном-щитоносец: воин с большим круглым золотым щитом. Если в поставке есть
  * треллис-модель игрока {@code player_trellis_animated} или противника
- * {@code berserker_trellis_animated}, фигуру рисует она: риг на 20 костей,
- * клипы {@code Blocking}, {@code Guard_Shuffle} и {@code Block_Hit}.
- * Фолбэки: анимированный гном {@code dwarf_warrior_animated} (та же схема
- * клипов), статичный блокаут {@code dwarf_warrior}, прежняя модель
- * {@code gnome_guard} и, наконец, процедурная фигура в золотых доспехах из
- * примитивов ядра. Щит, искры и выпад всегда рисуются кодом, поэтому щит точно
- * стоит на линии удара.
+ * {@code berserker_trellis_animated}, фигуру рисует она: риг на 34 кости
+ * (включая пальцы), клипы {@code combat posture}, {@code beating},
+ * {@code move up}, {@code move down} и {@code super strike}.
+ * Фолбэки: анимированный гном {@code dwarf_warrior_animated} (клипы
+ * {@code Blocking}, {@code Guard_Shuffle}, {@code Block_Hit}), статичный
+ * блокаут {@code dwarf_warrior}, прежняя модель {@code gnome_guard} и,
+ * наконец, процедурная фигура в золотых доспехах из примитивов ядра. Щит,
+ * искры и выпад всегда рисуются кодом, поэтому щит точно стоит на линии удара.
  *
  * <p>Гном стоит за щитом: щитовая рука вынесена вперёд, ладонь лежит на
  * тыльной плоскости щита, свободная рука согнута — локоть за корпусом, кисть
@@ -25,22 +26,32 @@ final class PongGnome {
     static final String MODEL_ID = "gnome_guard";
     /**
      * Треллис-берсерк — наша модель по референс-листу: один меш из
-     * image-to-3D, 20-костный риг (кисть — часть предплечья), клипы Понга и
+     * image-to-3D, риг на 34 кости (как у игрока) и те же пять клипов Понга,
      * атлас 2048². Основной противник; собран в
      * {@code D:\BLENDER\berserker_gnome\trellis-b8130515}.
      */
     static final String TRELLIS_MODEL_ID = "berserker_trellis_animated";
     /**
      * Треллис-модель игрока — первый гном оператора: один меш из image-to-3D,
-     * 20-костный риг, клипы Понга и атлас 2048². Собрана в
-     * {@code D:\BLENDER\dwarf_warrior\trellis-bfcd5000} по тому же пайплайну,
-     * что берсерк-враг.
+     * риг на 34 кости и пять клипов Понга, атлас 2048². Собрана в
+     * {@code D:\BLENDER\dwarf_warrior\trellis-bfcd5000}; исправленный скелет и
+     * анимацию оператор прислал в {@code player_trellis_anim_fix.blend}.
      */
     static final String PLAYER_TRELLIS_MODEL_ID = "player_trellis_animated";
     /** Анимированный гном-воин по референсу: риг, клипы и albedo-атлас. */
     static final String ANIMATED_MODEL_ID = "dwarf_warrior_animated";
     /** Статичный блокаут по референсу (T-поза, без рига) — первый фолбэк. */
     static final String STATIC_MODEL_ID = "dwarf_warrior";
+    /** Клип боевой стойки: дыхание и покачивание, базовая петля. */
+    static final String CLIP_IDLE = "combat posture";
+    /** Клип отбивания: рука и корпус выносятся навстречу мячу. */
+    static final String CLIP_DEFLECT = "beating";
+    /** Шаг вверх по экрану — клавиша W. */
+    static final String CLIP_MOVE_UP = "move up";
+    /** Шаг вниз по экрану — клавиша S. */
+    static final String CLIP_MOVE_DOWN = "move down";
+    /** Супер-удар: замах и выпад щитом. */
+    static final String CLIP_SUPER_STRIKE = "super strike";
     /**
      * Рост гнома по конвенции мира — 1,50 м ({@link WorldScale}). Он больше не
      * привязан к высоте ракетки: щит по-прежнему совпадает с зоной удара и
@@ -164,8 +175,8 @@ final class PongGnome {
     }
 
     /**
-     * Скелетная модель: базовый клип стойки/шаффла и перекрытие (Block_Hit
-     * или Guard_Shuffle) с кросс-фейдом. Смешивание делает SkinnedModelData.
+     * Скелетная модель: базовый клип стойки/шага и перекрытие с кросс-фейдом.
+     * Смешивание делает SkinnedModelData.
      */
     private static void drawAnimatedBody(Renderer renderer, float side,
                                          float bodyX, float baseY, float bodyZ,
@@ -173,14 +184,35 @@ final class PongGnome {
                                          String modelId) {
         // Модель смотрит в +Z; поворот на ±90° разворачивает её к центру стола.
         float yaw = -side * (float) (Math.PI * 0.5d);
-        if (pose.blendClip() == null || pose.blend() <= 0f) {
+        String clip = legacyClip(modelId, pose.clip());
+        String blendClip = legacyClip(modelId, pose.blendClip());
+        if (blendClip == null || pose.blend() <= 0f) {
             renderer.drawAnimatedModel(modelId, bodyX, baseY, bodyZ, yaw, height,
-                    pose.clip(), pose.clipTime());
+                    clip, pose.clipTime());
         } else {
             renderer.drawAnimatedModel(modelId, bodyX, baseY, bodyZ, yaw, height,
-                    pose.clip(), pose.clipTime(),
-                    pose.blendClip(), pose.blendTime(), pose.blend());
+                    clip, pose.clipTime(),
+                    blendClip, pose.blendTime(), pose.blend());
         }
+    }
+
+    /**
+     * У треллис-моделей пять клипов оператора, у старых фолбэков — прежние
+     * имена. Неизвестное имя в {@code SkinnedModel} молча падает в первый клип,
+     * поэтому для фолбэков переводим имена сами: иначе гном-воин и рыцарь
+     * потеряли бы стойку, удар и шаг.
+     */
+    private static String legacyClip(String modelId, String clip) {
+        if (clip == null || PLAYER_TRELLIS_MODEL_ID.equals(modelId)
+                || TRELLIS_MODEL_ID.equals(modelId)) {
+            return clip;
+        }
+        return switch (clip) {
+            case CLIP_IDLE -> "Blocking";
+            case CLIP_DEFLECT, CLIP_SUPER_STRIKE -> "Block_Hit";
+            case CLIP_MOVE_UP, CLIP_MOVE_DOWN -> "Guard_Shuffle";
+            default -> clip;
+        };
     }
 
     private static void drawShield(Renderer renderer, float side, float paddleZ,
