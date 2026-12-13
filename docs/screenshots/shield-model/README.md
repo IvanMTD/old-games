@@ -129,7 +129,9 @@
 - Поставка: `assets/models/player_trellis_animated.glb`,
   `assets/models/berserker_trellis_animated.glb`.
 - Blender: `D:\BLENDER\shield\work` (`scripts/export_shield.py`,
-  `scripts/attach_preview.py`, логи и предпросмотры в `logs/`/`renders/`).
+  `scripts/attach_preview.py`, `scripts/strap_check.py`; предпросмотры в
+  `renders/`). Промежуточные логи, полные PNG-кадры приёмки и дубли GLB после
+  сдачи убраны: в репозитории остались JPEG-копии кадров и кропы.
 - Код: `core/.../game/pong/PongGnome.java`,
   `desktop/.../gl/SkinnedModelData.java`.
 - Тесты: `PlayerTrellisAnimatedModelTest`, `TrellisBerserkerAnimatedModelTest`,
