@@ -48,6 +48,7 @@ class TrellisBerserkerAnimatedModelTest {
         assertEquals(2048, albedo.getWidth(),
                 "в поставке должен быть атлас 2048²");
         assertEquals(2048, albedo.getHeight(), "атлас должен быть квадратным");
+        ShieldAttachmentAssertions.assertRigidShield(data);
     }
 
     @Test

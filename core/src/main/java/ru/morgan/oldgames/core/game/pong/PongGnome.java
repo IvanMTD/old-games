@@ -13,8 +13,10 @@ import ru.morgan.oldgames.core.render.WorldScale;
  * Фолбэки: анимированный гном {@code dwarf_warrior_animated} (клипы
  * {@code Blocking}, {@code Guard_Shuffle}, {@code Block_Hit}), статичный
  * блокаут {@code dwarf_warrior}, прежняя модель {@code gnome_guard} и,
- * наконец, процедурная фигура в золотых доспехах из примитивов ядра. Щит,
- * искры и выпад всегда рисуются кодом, поэтому щит точно стоит на линии удара.
+ * наконец, процедурная фигура в золотых доспехах из примитивов ядра. У
+ * треллис-моделей новый щит — часть GLB: он жёстко скинен на кость кисти
+ * {@code forearm.L.001} и повторяет её движение, не деформируя вершины.
+ * У фолбэков щит, искры и выпад по-прежнему рисуются кодом.
  *
  * <p>Гном стоит за щитом: щитовая рука вынесена вперёд, ладонь лежит на
  * тыльной плоскости щита, свободная рука согнута — локоть за корпусом, кисть
@@ -53,23 +55,35 @@ final class PongGnome {
     /** Супер-удар: замах и выпад щитом. */
     static final String CLIP_SUPER_STRIKE = "super strike";
     /**
-     * Рост гнома по конвенции мира — 1,50 м ({@link WorldScale}). Он больше не
-     * привязан к высоте ракетки: щит по-прежнему совпадает с зоной удара и
-     * меняется от уровня к уровню, а сам гном остаётся одного роста.
+     * Рост гнома по конвенции мира — 1,50 м ({@link WorldScale}). У треллис-
+     * моделей щит входит в GLB, поэтому он одного размера на всех уровнях, а
+     * зона удара по-прежнему задаётся уровнем (см. {@code PongScene}).
      */
     static final float HEIGHT_UNITS = WorldScale.units(WorldScale.GNOME_HEIGHT_METERS);
     private static final float NOMINAL_HEIGHT = 2.9f;
     private static final float SHIELD_ARM_REACH = 1.20f;
     /**
-     * Насколько корпус гнома отстоит от линии щита: 1,25 мировых единиц
-     * (0,375 м). Клип ставит кисть щитовой руки на плоскость щита (запястье в
+     * Фолбэк без щита в GLB: корпус отстоит от линии удара на 1,25 мировых
+     * единиц (0,375 м), а нарисованный кодом щит стоит на самой линии.
+     * Клип ставит кисть щитовой руки на плоскость щита (запястье в
      * 0,303 м, ладонь в 0,351 м перед началом модели), а задняя плоскость
      * щита — это {@code PADDLE_X + 0.08} (толщина 0,2, сдвиг 0,02). Числа
      * клипа и это смещение связаны: менять их нужно вместе.
      */
     private static final float BODY_BEHIND_PADDLE = 1.25f;
-    /** Смещение корпуса к ближнему краю стола: гном стоит чуть впереди щита. */
+    /** Смещение фолбэк-корпуса к ближнему краю стола: гном чуть впереди щита. */
     private static final float NEAR_SIDE_OFFSET = 0.90f;
+    /**
+     * Треллис-модели несут новый щит в кисти. Он глубже нарисованного кодом:
+     * нос (львиная морда) выступает на 0,27 м впереди кисти, поэтому корпус
+     * отодвинут от линии удара, чтобы мяч на контакте касался носа, а не
+     * проходил сквозь него. Щит надет на кисть: его центр на ладони, пальцы
+     * проходят в лямку на обратной стороне, а мяч поднят на ту же высоту
+     * ({@code PongArena.BALL_CENTER_Y}). Число выведено из модели:
+     * {@code player_trellis_animated.glb}, поза {@code combat posture}, кадр 1 —
+     * нос в 0,693 м перед началом модели, масштаб 3,33 ед./м.
+     */
+    private static final float BODY_BEHIND_PADDLE_SHIELD = 2.03f;
     private static final float SHIELD_DEPTH = 0.20f;
     /** Замах супер-удара: щит уходит к груди и раскрывается на выпаде. */
     private static final float CHARGE_PULL = 0.20f;
@@ -109,7 +123,7 @@ final class PongGnome {
     }
 
     /**
-     * Рисует щит и гнома. {@code side} — +1 справа, -1 слева; {@code paddleZ} —
+     * Рисует гнома со щитом. {@code side} — +1 справа, -1 слева; {@code paddleZ} —
      * игровая координата ракетки; {@code pose} — клипы, выпад и наклон щита.
      */
     static void draw(Renderer renderer, float side, float paddleZ,
@@ -124,10 +138,14 @@ final class PongGnome {
         float charge = pose.charge();
         float power = pose.power();
         float lunge = -side * 0.15f * bash;
+        // У треллис-моделей щит висит на кисти, поэтому корпус и щит двигаются
+        // вместе; у фолбэков щит по-прежнему рисуется на линии удара.
+        boolean modelShield = holdsModelShield(renderer, side);
         // На замахе корпус отходит от стола, на супер-выпаде подаётся вперёд.
         // Гном стоит за щитом: корпус ближе к линии удара, чем раньше, чтобы
         // вытянутая к щиту рука читалась как хват, а не как доставание.
-        float bodyX = side * (PongArena.PADDLE_X + BODY_BEHIND_PADDLE)
+        float bodyX = side * (PongArena.PADDLE_X
+                + (modelShield ? BODY_BEHIND_PADDLE_SHIELD : BODY_BEHIND_PADDLE))
                 + lunge + side * 0.20f * charge;
         // Боковой шаг: корпус покачивается в такт переступанию, щит остаётся
         // на линии удара, поэтому двигается только тело.
@@ -135,12 +153,18 @@ final class PongGnome {
                 * (float) Math.cos(pose.step() * Math.PI * 2d);
         float stepBob = 0.07f * pose.move()
                 * (float) Math.sin(pose.step() * Math.PI * 2d);
-        float bodyZ = paddleZ + NEAR_SIDE_OFFSET + sway;
+        // Щит треллис-модели уже стоит центром на линии ракетки: его rest-поза
+        // не входит в bbox модели (см. SkinnedModelData), поэтому корпус не
+        // сдвигается вдоль Z. У фолбэка корпус уводится к ближнему краю.
+        float sideOffset = modelShield ? 0f : NEAR_SIDE_OFFSET;
+        float bodyZ = paddleZ + sideOffset + sway;
         float baseY = 0.02f + bob + stepBob;
         float armReach = SHIELD_ARM_REACH - 0.40f * charge + SUPER_ARM_EXTRA * power;
 
-        drawShield(renderer, side, paddleZ, shieldRadius, bash, pose.tilt(),
-                charge, power, timeSeconds, phase);
+        if (!modelShield) {
+            drawShield(renderer, side, paddleZ, shieldRadius, bash, pose.tilt(),
+                    charge, power, timeSeconds, phase);
+        }
         // Треллис-модели стоят каждая на своей стороне: игрок — на стороне
         // side < 0, берсерк — на стороне противника side > 0.
         if (side < 0f && renderer.hasAnimatedModel(PLAYER_TRELLIS_MODEL_ID)) {
@@ -160,6 +184,16 @@ final class PongGnome {
         } else {
             drawBody(renderer, bodyX, baseY, bodyZ, -side, scale, armReach);
         }
+    }
+
+    /**
+     * У треллис-моделей щит — часть GLB и уже висит на кисти. Только у
+     * фолбэков его приходится рисовать кодом на линии удара.
+     */
+    private static boolean holdsModelShield(Renderer renderer, float side) {
+        return side < 0f
+                ? renderer.hasAnimatedModel(PLAYER_TRELLIS_MODEL_ID)
+                : renderer.hasAnimatedModel(TRELLIS_MODEL_ID);
     }
 
     /**

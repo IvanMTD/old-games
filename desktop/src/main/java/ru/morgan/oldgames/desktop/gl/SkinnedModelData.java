@@ -140,6 +140,11 @@ final class SkinnedModelData {
                 // Аксессуары (оружие, щиты) не привязаны к скелету.
                 continue;
             }
+            // Щит висит на кисти и не задаёт рост или центр гнома: в rest-позе
+            // он торчит вбок, и его bbox сдвинул бы всю модель относительно
+            // линии удара. Поэтому в нормировку идут только части тела.
+            boolean boundsContributor = !isShieldMaterial(scene,
+                    mesh.mMaterialIndex());
             int vertexCount = mesh.mNumVertices();
             AIVector3D.Buffer positions = mesh.mVertices();
             AIVector3D.Buffer normals = mesh.mNormals();
@@ -201,12 +206,14 @@ final class SkinnedModelData {
                     vertices[vertexOffset + 6] = uv.x();
                     vertices[vertexOffset + 7] = uv.y();
                 }
-                minX = Math.min(minX, x);
-                minY = Math.min(minY, y);
-                minZ = Math.min(minZ, z);
-                maxX = Math.max(maxX, x);
-                maxY = Math.max(maxY, y);
-                maxZ = Math.max(maxZ, z);
+                if (boundsContributor) {
+                    minX = Math.min(minX, x);
+                    minY = Math.min(minY, y);
+                    minZ = Math.min(minZ, z);
+                    maxX = Math.max(maxX, x);
+                    maxY = Math.max(maxY, y);
+                    maxZ = Math.max(maxZ, z);
+                }
 
                 normalizeWeights(weights, boneIds, vertex);
             }
@@ -361,6 +368,26 @@ final class SkinnedModelData {
         int[] result = new int[count];
         System.arraycopy(indices, 0, result, 0, count);
         return result;
+    }
+
+    /**
+     * Меш с материалом {@code shield} — аксессуар, а не часть тела. Такой щит
+     * грузится и рисуется вместе с моделью, но не двигает её рост и центр:
+     * в rest-позе (T-поза) он торчит вбок и иначе сдвинул бы гнома с линии
+     * удара. Имя материала задаёт сборка Blender ({@code export_shield.py}).
+     */
+    private static boolean isShieldMaterial(AIScene scene, int materialIndex) {
+        if (materialIndex < 0 || materialIndex >= scene.mNumMaterials()) {
+            return false;
+        }
+        AIMaterial material = AIMaterial.create(
+                scene.mMaterials().get(materialIndex));
+        try (AIString name = AIString.calloc()) {
+            int result = Assimp.aiGetMaterialString(material,
+                    Assimp.AI_MATKEY_NAME, 0, 0, name);
+            return result == Assimp.aiReturn_SUCCESS
+                    && "shield".equals(name.dataString());
+        }
     }
 
     private static TextureData texture(AIScene scene, int materialIndex, Path modelPath) {

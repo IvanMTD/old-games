@@ -17,7 +17,13 @@ public final class PongArena {
     public static final float PADDLE_CENTER_Y = 0.75f;
 
     public static final float BALL_RADIUS = 0.32f;
-    public static final float BALL_CENTER_Y = 0.95f;
+    /**
+     * Высота полёта мяча. Мяч летит на уровне щита: щит висит на кисти
+     * (центр на 0,96 м = 3,2 единицы), и пальцы проходят в лямку на его
+     * обратной стороне. Прежние 0,95 единицы (0,285 м) оставляли мяч у стола,
+     * ниже нового щита.
+     */
+    public static final float BALL_CENTER_Y = 3.2f;
 
     /** Слой, на котором лежит поверхность стола. */
     public static final float TABLE_TOP_Y = 0.02f;
