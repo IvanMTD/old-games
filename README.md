@@ -106,6 +106,7 @@ powershell -File .\installer\build-installer.ps1
 вслед за мячом. Свечи лишь чуть горят и теней не дают —
 [до/после](docs/screenshots/pong-ball-light/README.md).
 Тени колонн, трона и знамён от мяча — [до/после](docs/screenshots/pong-column-shadows/README.md).
+Швы кубической карты теней убраны — [до/после](docs/screenshots/pong-shadow-seams/README.md).
 
 ## Интерфейс в средневековом стиле
 
