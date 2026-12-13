@@ -98,6 +98,9 @@ powershell -File .\installer\build-installer.ps1
 [пауза](docs/screenshots/m1/06-pause.jpg), [результат уровня](docs/screenshots/m1/07-result.jpg).
 Как сняты и что в кадре — [docs/screenshots/m1/README.md](docs/screenshots/m1/README.md).
 Жизни и финал Понга — [до/после](docs/screenshots/pong-lives/README.md).
+Мяч летит по дуге, тень на столе показывает его положение, удар о невидимую
+стенку отмечается голубой волной, а пропущенный мяч улетает за экран —
+[до/после](docs/screenshots/ball-shadow/README.md).
 
 ## Интерфейс в средневековом стиле
 
