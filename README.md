@@ -105,6 +105,7 @@ powershell -File .\installer\build-installer.ps1
 тени канделябров, колонн, стола, трона и гномов, и они ходят по полу и стенам
 вслед за мячом. Свечи лишь чуть горят и теней не дают —
 [до/после](docs/screenshots/pong-ball-light/README.md).
+Тени колонн, трона и знамён от мяча — [до/после](docs/screenshots/pong-column-shadows/README.md).
 
 ## Интерфейс в средневековом стиле
 
