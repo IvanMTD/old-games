@@ -23,11 +23,11 @@ class PongSceneTest {
         PongScene scene = new PongScene();
         // Первый кадр задаёт время сцены, в которое родится волна.
         scene.render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
-                0f, 0f, 1.8f, 1d, false);
+                0f, 0f, 1.8f, 1d, false, true);
 
         scene.onWallHit(4f, PongArena.BALL_CENTER_Y, 5.68f);
         scene.render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
-                0f, 0f, 1.8f, 1.05d, false);
+                0f, 0f, 1.8f, 1.05d, false, true);
 
         assertFalse(calls.waves.isEmpty(),
                 "от удара о стенку должна расходиться волна");
@@ -44,12 +44,12 @@ class PongSceneTest {
         PongScene scene = new PongScene();
 
         scene.render(calls.renderer(), 3f, PongArena.BALL_CENTER_Y, -2f,
-                0f, 0f, 1.8f, 1d, false);
+                0f, 0f, 1.8f, 1d, false, true);
         ShadowCall high = calls.lastShadow();
 
         // Второй кадр: мяч у стола на отскоке — тень плотнее и меньше.
         scene.render(calls.renderer(), 3f, PongArena.BALL_GROUND_Y, -2f,
-                0f, 0f, 1.8f, 1.1d, false);
+                0f, 0f, 1.8f, 1.1d, false, true);
         ShadowCall low = calls.lastShadow();
 
         assertEquals(3f, high.x(), 1e-4f, "тень стоит под мячом по X");
@@ -62,6 +62,41 @@ class PongSceneTest {
                 "у стола пятно меньше: " + low.width() + " vs " + high.width());
     }
 
+    @Test
+    void trailResumesRightAfterServeTeleport() {
+        Calls calls = new Calls();
+        PongScene scene = new PongScene();
+        // Первый кадр — мяч у левого щита; подача телепортирует его в центр.
+        scene.render(calls.renderer(), -9f, PongArena.BALL_CENTER_Y, 2f,
+                0f, 0f, 1.8f, 1d, false, true);
+        scene.render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
+                0f, 0f, 1.8f, 1.02d, false, true);
+        assertEquals(0, scene.trailSize(), "после подачи старый шлейф сброшен");
+
+        scene.render(calls.renderer(), 0.12f, PongArena.BALL_CENTER_Y, 0.03f,
+                0f, 0f, 1.8f, 1.04d, false, true);
+        assertTrue(scene.trailSize() > 0,
+                "новый шлейф начинается сразу после подачи, а не через полстола");
+    }
+
+    @Test
+    void coldBallHasNoFlame() {
+        Calls calls = new Calls();
+        new PongScene().render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
+                0f, 0f, 1.8f, 1d, false, false);
+        assertTrue(calls.flamesNearBall(0f, 0f).isEmpty(),
+                "мяч не разгорелся — пламени у ядра быть не должно");
+    }
+
+    @Test
+    void burningBallDrawsFlame() {
+        Calls calls = new Calls();
+        new PongScene().render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
+                0f, 0f, 1.8f, 1d, false, true);
+        assertFalse(calls.flamesNearBall(0f, 0f).isEmpty(),
+                "после разжигания у ядра рисуется пламя");
+    }
+
     /** Вызов тени на столе: записаны позиция, размер и прозрачность. */
     private record ShadowCall(float x, float y, float z, float width, float alpha) {
     }
@@ -70,10 +105,11 @@ class PongSceneTest {
     private record WaveCall(float x, float y, float z, float red, float blue) {
     }
 
-    /** Рендерер-заглушка: запоминает тени и волны, остальное пропускает. */
+    /** Рендерер-заглушка: запоминает тени, волны и пламя, остальное пропускает. */
     private static final class Calls implements InvocationHandler {
         private final List<ShadowCall> shadows = new ArrayList<>();
         private final List<WaveCall> waves = new ArrayList<>();
+        private final List<SpriteCall> sprites = new ArrayList<>();
 
         private Renderer renderer() {
             return (Renderer) Proxy.newProxyInstance(
@@ -86,6 +122,22 @@ class PongSceneTest {
             return shadows.get(shadows.size() - 1);
         }
 
+        /** Пламя в метре от мяча: пламя свечей зала сюда не попадает. */
+        private List<SpriteCall> flamesNearBall(float x, float z) {
+            List<SpriteCall> found = new ArrayList<>();
+            for (SpriteCall call : sprites) {
+                if (call.sprite() != Sprite.FLAME) {
+                    continue;
+                }
+                float dx = call.x() - x;
+                float dz = call.z() - z;
+                if (dx * dx + dz * dz < 1f) {
+                    found.add(call);
+                }
+            }
+            return found;
+        }
+
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) {
             if ("drawShadow".equals(method.getName())) {
@@ -95,6 +147,9 @@ class PongSceneTest {
                     && args[5] == Sprite.WAVE) {
                 waves.add(new WaveCall((Float) args[0], (Float) args[1],
                         (Float) args[2], (Float) args[6], (Float) args[8]));
+            } else if ("drawSprite".equals(method.getName())) {
+                sprites.add(new SpriteCall((Float) args[0], (Float) args[2],
+                        (Sprite) args[5]));
             }
             Class<?> type = method.getReturnType();
             if (type == boolean.class) {
@@ -108,5 +163,9 @@ class PongSceneTest {
             }
             return null;
         }
+    }
+
+    /** Вызов спрайта: позиция на сцене и тип спрайта. */
+    private record SpriteCall(float x, float z, Sprite sprite) {
     }
 }

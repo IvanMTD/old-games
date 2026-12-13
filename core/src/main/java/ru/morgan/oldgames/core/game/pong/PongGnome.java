@@ -1,5 +1,6 @@
 package ru.morgan.oldgames.core.game.pong;
 
+import ru.morgan.oldgames.core.render.Hall;
 import ru.morgan.oldgames.core.render.Material;
 import ru.morgan.oldgames.core.render.Renderer;
 import ru.morgan.oldgames.core.render.WorldScale;
@@ -85,6 +86,19 @@ final class PongGnome {
      */
     private static final float BODY_BEHIND_PADDLE_SHIELD = 2.03f;
     private static final float SHIELD_DEPTH = 0.20f;
+    /**
+     * Гном стоит на полу зала, а не на уровне столешницы: раньше корпус
+     * висел на высоте стола, и боец казался стоящим на его краю на носках.
+     * Ноги ставятся на верх ковра — видимую поверхность у стола, — чтобы
+     * каблуки не уходили в ковёр.
+     */
+    static final float GROUND_Y = Hall.CARPET_TOP_Y;
+    /**
+     * Насколько гном отодвинут от стола: пятки не нависают над кромкой. Щит
+     * висит на кисти и смещается вместе с телом — зазор до мяча на контакте
+     * доли сантиметра и не читается.
+     */
+    private static final float BACK_OFFSET = 0.12f;
     /** Замах супер-удара: щит уходит к груди и раскрывается на выпаде. */
     private static final float CHARGE_PULL = 0.20f;
     /** Наклон щита на замахе; больше 0,2 рад протаскивает щит сквозь кисть. */
@@ -129,11 +143,10 @@ final class PongGnome {
     static void draw(Renderer renderer, float side, float paddleZ,
                      float shieldRadius, GnomePose pose, double timeSeconds) {
         float phase = side > 0f ? 1.7f : 0.4f;
-        // Гном крупнее ракетки и стоит у внешнего края стола: тело уходит за
-        // стол, а щитовая рука выставляет щит на игровое поле.
+        // Гном крупнее ракетки и стоит у торца стола, на полу зала: тело ниже
+        // столешницы, а щитовая рука выставляет щит на игровое поле.
         float height = HEIGHT_UNITS;
         float scale = height / NOMINAL_HEIGHT;
-        float bob = 0.045f * (float) Math.sin(timeSeconds * 5.1d + phase);
         float bash = pose.bash();
         float charge = pose.charge();
         float power = pose.power();
@@ -145,20 +158,21 @@ final class PongGnome {
         // Гном стоит за щитом: корпус ближе к линии удара, чем раньше, чтобы
         // вытянутая к щиту рука читалась как хват, а не как доставание.
         float bodyX = side * (PongArena.PADDLE_X
-                + (modelShield ? BODY_BEHIND_PADDLE_SHIELD : BODY_BEHIND_PADDLE))
+                + (modelShield ? BODY_BEHIND_PADDLE_SHIELD : BODY_BEHIND_PADDLE)
+                + BACK_OFFSET)
                 + lunge + side * 0.20f * charge;
         // Боковой шаг: корпус покачивается в такт переступанию, щит остаётся
         // на линии удара, поэтому двигается только тело.
         float sway = 0.10f * pose.move()
                 * (float) Math.cos(pose.step() * Math.PI * 2d);
-        float stepBob = 0.07f * pose.move()
-                * (float) Math.sin(pose.step() * Math.PI * 2d);
         // Щит треллис-модели уже стоит центром на линии ракетки: его rest-поза
         // не входит в bbox модели (см. SkinnedModelData), поэтому корпус не
         // сдвигается вдоль Z. У фолбэка корпус уводится к ближнему краю.
         float sideOffset = modelShield ? 0f : NEAR_SIDE_OFFSET;
         float bodyZ = paddleZ + sideOffset + sway;
-        float baseY = 0.02f + bob + stepBob;
+        // Ноги стоят на полу: покачивание корпуса в покое даёт сам клип
+        // стойки, а код больше не приподнимает бойца над землёй.
+        float baseY = GROUND_Y;
         float armReach = SHIELD_ARM_REACH - 0.40f * charge + SUPER_ARM_EXTRA * power;
 
         if (!modelShield) {

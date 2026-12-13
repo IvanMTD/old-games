@@ -14,19 +14,24 @@ import ru.morgan.oldgames.core.render.Sprite;
 /**
  * 2.5D-подача Понга: зал, гномы-щитоносцы вместо ракеток и огненный мяч. Щиты
  * стоят на линии удара, покачиваются и делают короткий выпад, когда мяч
- * отскакивает от гнома. Мяч — раскалённое ядро с пламенем и собственным светом;
- * за ним тянется шлейф из затухающих искр. Мяч летит по дуге: после удара
- * взлетает, падает на стол и отскакивает; тень на столе показывает его
+ * отскакивает от гнома. Мяч в начале матча — тёмное ядро с тлеющим следом; после
+ * ударов о щиты или первого супер-удара он разгорается, и за ним тянется
+ * огненный шлейф. Мяч летит по дуге: после удара взлетает, падает на стол и
+ * отскакивает; супер-удар идёт прямо, без дуги. Тень на столе показывает его
  * положение по столу, чтобы по 2.5D-картинке читалось, куда он летит.
  */
 final class PongScene {
 
     private static final int BALL_LIGHT = Hall.POINT_LIGHT_COUNT;
-    private static final float TRAIL_LIFE = 0.46f;
-    private static final float TRAIL_STEP = 0.10f;
+    /** Тлеющий след холодного мяча: короткий и тусклый, без пламени. */
+    private static final float TRAIL_LIFE = 0.42f;
+    private static final float TRAIL_STEP = 0.11f;
+    /** Горящий мяч оставляет длинный огненный шлейф. */
+    private static final float BURN_TRAIL_LIFE = 0.62f;
+    private static final float BURN_TRAIL_STEP = 0.085f;
     /** Супер-мяч оставляет дольше живущий и плотный шлейф. */
-    private static final float SUPER_TRAIL_LIFE = 0.85f;
-    private static final float SUPER_TRAIL_STEP = 0.055f;
+    private static final float SUPER_TRAIL_LIFE = 1.05f;
+    private static final float SUPER_TRAIL_STEP = 0.05f;
     private static final int MAX_TRAIL = 160;
     private static final Vector3f BALL_COLOR = new Vector3f(1.0f, 0.55f, 0.16f);
     /**
@@ -98,10 +103,10 @@ final class PongScene {
 
     void render(Renderer renderer, float ballX, float ballHeight, float ballY,
                 float playerY, float aiY, float paddleHalfHeight, double timeSeconds,
-                boolean superShot) {
+                boolean superShot, boolean burning) {
         lastRenderTime = timeSeconds;
-        updateBallLight(ballX, ballHeight, ballY, timeSeconds, superShot);
-        updateTrail(ballX, ballHeight, ballY, timeSeconds, superShot);
+        updateBallLight(ballX, ballHeight, ballY, timeSeconds, superShot, burning);
+        updateTrail(ballX, ballHeight, ballY, timeSeconds, superShot, burning);
         float dt = hasPreviousFrame
                 ? (float) (timeSeconds - previousTime) : 0f;
         dt = Math.max(0f, Math.min(0.1f, dt));
@@ -125,7 +130,8 @@ final class PongScene {
 
         drawBallShadow(renderer, ballX, ballHeight, ballY);
         drawTrail(renderer, timeSeconds);
-        drawFireball(renderer, ballX, ballHeight, ballY, timeSeconds, superShot);
+        drawFireball(renderer, ballX, ballHeight, ballY, timeSeconds, superShot,
+                burning);
     }
 
     /** Короткая вспышка искр на кромке щита в момент отбивания. */
@@ -233,6 +239,11 @@ final class PongScene {
     /** Замах не дошёл до контакта (гол, подача, смена раунда). */
     void onSuperCancelled() {
         left.cancelCharge();
+    }
+
+    /** Сколько точек шлейфа живо сейчас (для тестов). */
+    int trailSize() {
+        return trail.size();
     }
 
     /** Состояние одного гнома: выпад/наклон, фаза шага и клипы анимации. */
@@ -355,32 +366,45 @@ final class PongScene {
     }
 
     private void updateBallLight(float ballX, float ballHeight, float ballY,
-                                 double timeSeconds, boolean superShot) {
+                                 double timeSeconds, boolean superShot,
+                                 boolean burning) {
         ballLight.position().set(ballX, ballHeight, ballY);
         float flicker = 0.86f + 0.10f * (float) Math.sin(timeSeconds * 13.7d)
                 + 0.06f * (float) Math.sin(timeSeconds * 23.1d + 0.9d);
-        float gain = BALL_LIGHT_GAIN * (superShot ? 1.55f : 1f);
+        // Холодное ядро светит вполнакала: зал держат свечи, а разгоревшийся
+        // мяч становится главным источником на столе.
+        float base = burning ? BALL_LIGHT_GAIN : BALL_LIGHT_GAIN * 0.28f;
+        float gain = base * (superShot ? 1.55f : 1f);
         ballLight.color().set(BALL_COLOR).mul(flicker * gain);
         hall.lighting().setPointLight(BALL_LIGHT, ballLight);
     }
 
     private void updateTrail(float ballX, float ballHeight, float ballY,
-                             double timeSeconds, boolean superShot) {
+                             double timeSeconds, boolean superShot, boolean burning) {
         if (!hasLast) {
             hasLast = true;
             lastX = ballX;
             lastY = ballY;
             return;
         }
-        float step = superShot ? SUPER_TRAIL_STEP : TRAIL_STEP;
-        float life = superShot ? SUPER_TRAIL_LIFE : TRAIL_LIFE;
+        float step = superShot ? SUPER_TRAIL_STEP
+                : burning ? BURN_TRAIL_STEP : TRAIL_STEP;
+        float life = superShot ? SUPER_TRAIL_LIFE
+                : burning ? BURN_TRAIL_LIFE : TRAIL_LIFE;
         float dx = ballX - lastX;
         float dy = ballY - lastY;
         float distance = (float) Math.sqrt(dx * dx + dy * dy);
         if (distance > 2.0f) {
-            // Подача или новый раунд: старый шлейф не должен тянуться через стол.
+            // Подача или новый раунд: старый шлейф не должен тянуться через
+            // стол. Последнюю точку обязательно сдвигаем к мячу, иначе новый
+            // след не начнётся, пока мяч снова не подойдёт к устаревшей
+            // точке, — именно так шлейф и «пропадал» после гола.
             trail.clear();
-        } else if (distance >= step) {
+            lastX = ballX;
+            lastY = ballY;
+            return;
+        }
+        if (distance >= step) {
             // Y — высота над столом, Z — игровая координата мяча: если положить
             // их наоборот, шлейф улетает от мяча в сторону. Высота берётся у
             // мяча, поэтому шлейф повторяет дугу и отскок от стола.
@@ -403,23 +427,34 @@ final class PongScene {
             TrailPoint point = trail.get(i);
             float age = (float) (timeSeconds - point.born());
             float life = Math.max(0f, 1f - age / point.life());
-            boolean superPoint = point.life() > TRAIL_LIFE + 1e-4f;
+            boolean superPoint = point.life() > BURN_TRAIL_LIFE + 1e-4f;
+            boolean hot = point.life() > TRAIL_LIFE + 1e-4f;
             float flicker = 0.85f + 0.15f * (float) Math.sin(timeSeconds * 19d + i * 1.7d);
-            float size = (0.20f + 0.38f * life) * (superPoint ? 1.35f : 1f);
-            float alpha = (superPoint ? 1.25f : 1f) * life * flicker;
+            float scale = superPoint ? 1.55f : hot ? 1.15f : 0.8f;
+            float size = (0.22f + 0.38f * life) * scale;
+            float alpha = (superPoint ? 1.35f : hot ? 1.05f : 0.55f) * life * flicker;
+            // Тлеющий след холодного мяча — только мягкое свечение; пламя
+            // появляется, когда ядро разгорелось.
             renderer.drawSprite(point.x(), point.y() + 0.04f, point.z(),
                     size * 2.8f, size * 2.8f, Sprite.GLOW,
-                    1.0f, 0.45f, 0.12f, 0.55f * alpha);
-            renderer.drawSprite(point.x(), point.y(), point.z(),
-                    size, size * 1.7f, Sprite.GLOW,
-                    1.0f, superPoint ? 0.88f : 0.78f,
-                    superPoint ? 0.48f : 0.32f, 0.70f * alpha);
+                    1.0f, hot ? 0.45f : 0.32f, 0.12f, 0.55f * alpha);
+            if (hot) {
+                renderer.drawSprite(point.x(), point.y(), point.z(),
+                        size, size * 1.7f, Sprite.GLOW,
+                        1.0f, superPoint ? 0.88f : 0.78f,
+                        superPoint ? 0.48f : 0.32f, 0.70f * alpha);
+            }
         }
     }
 
     private void drawFireball(Renderer renderer, float ballX, float ballHeight,
-                              float ballY, double timeSeconds, boolean superShot) {
+                              float ballY, double timeSeconds, boolean superShot,
+                              boolean burning) {
         float flicker = 0.88f + 0.12f * (float) Math.sin(timeSeconds * 17.3d);
+        if (!burning) {
+            drawColdBall(renderer, ballX, ballHeight, ballY, timeSeconds, flicker);
+            return;
+        }
 
         // Ядро: тёмно-оранжевая сфера с сильной эмиссией. У супер-мяча ядро
         // белее и ярче, чтобы он читался как отдельный «выстрел».
@@ -451,6 +486,29 @@ final class PongScene {
                     ballY + (float) Math.sin(angle) * (0.25f + phase * 0.7f),
                     0.10f, 0.10f, Sprite.GLOW,
                     1.0f, 0.60f, 0.18f, 0.7f * (1f - phase));
+        }
+    }
+
+    /**
+     * Холодное ядро: тёмный металл с тёплым ободком и редкими тлеющими
+     * искрами. Огня ещё нет — мяч разгорается после ударов о щиты или
+     * супер-удара.
+     */
+    private void drawColdBall(Renderer renderer, float ballX, float ballHeight,
+                              float ballY, double timeSeconds, float flicker) {
+        renderer.drawSphere(ballX, ballHeight, ballY,
+                PongArena.BALL_RADIUS, 0.32f, 0.22f, 0.15f, 0.18f, Material.NONE);
+        renderer.drawSprite(ballX, ballHeight, ballY,
+                0.62f, 0.62f, Sprite.GLOW, 1.0f, 0.38f, 0.10f, 0.38f * flicker);
+        for (int i = 0; i < 3; i++) {
+            float phase = (float) ((timeSeconds * 0.9d + i * 0.33d) % 1d);
+            float angle = i * 2.1f + (float) timeSeconds * 2.4f;
+            renderer.drawSprite(
+                    ballX + (float) Math.cos(angle) * (0.20f + phase * 0.35f),
+                    ballHeight + 0.10f + phase * 0.30f,
+                    ballY + (float) Math.sin(angle) * (0.20f + phase * 0.35f),
+                    0.06f, 0.06f, Sprite.GLOW,
+                    1.0f, 0.48f, 0.12f, 0.45f * (1f - phase));
         }
     }
 }

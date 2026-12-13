@@ -14,6 +14,7 @@ import ru.morgan.oldgames.core.render.Renderer;
 import ru.morgan.oldgames.core.render.TextAlign;
 import ru.morgan.oldgames.core.render.UiArt;
 import ru.morgan.oldgames.core.render.UiRenderer;
+import ru.morgan.oldgames.core.render.UiSurface;
 import ru.morgan.oldgames.core.save.GameRun;
 import ru.morgan.oldgames.core.save.SaveFailures;
 import ru.morgan.oldgames.core.screen.Screen;
@@ -287,6 +288,14 @@ public final class PlayScreen implements Screen {
         app.runs().leaveSession();
     }
 
+    /**
+     * Положение мяча по вертикали поля: встроенный режим скриншотов ведёт
+     * ракетку за мячом, чтобы снять супер-удар. На игру подсказка не влияет.
+     */
+    public float ballCourtY() {
+        return session == null ? Float.NaN : session.game().ballCourtY();
+    }
+
     private void ensureOverlay(UiRenderer ui) {
         float width = ui.width();
         float height = ui.height();
@@ -555,35 +564,48 @@ public final class PlayScreen implements Screen {
         int multiplier = config.scoreMultiplier();
         float width = ui.width();
 
-        ui.rect(20f, 18f, width - 40f, 74f, theme.panelFill());
-        ui.rectOutline(20f, 18f, width - 40f, 74f, 1.5f, theme.panelBorder());
+        // Компактная плашка по центру: кожаная панель нового UI, а не полоса
+        // во всю ширину экрана. В ней всё важное — голы, уровень, множитель,
+        // время и остаток жизней.
+        float plateWidth = Math.max(460f, Math.min(660f, width * 0.44f));
+        if (plateWidth > width - 32f) {
+            plateWidth = width - 32f;
+        }
+        float plateHeight = 78f;
+        float plateX = (width - plateWidth) / 2f;
+        float plateY = 14f;
+        ui.surface(UiSurface.PANEL, plateX, plateY, plateWidth, plateHeight);
 
-        // Счёт уровня в Понге считается только в конце матча, поэтому слева и
-        // справа — голы: мои и соперника. Шкалы очков во время игры нет.
-        ui.text(session.context().hud().left(), 44f, 22f, 34f,
-                theme.gold(), TextAlign.LEFT);
-        ui.text(session.context().hud().right(), width - 44f, 22f, 34f,
-                theme.textPrimary(), TextAlign.RIGHT);
+        // Счёт уровня в Понге считается только в конце матча, поэтому по
+        // центру — голы: мои слева, соперника справа.
+        String goals = session.context().hud().left() + " : "
+                + session.context().hud().right();
+        ui.text(goals, width / 2f, plateY + 6f, 34f, theme.gold(), TextAlign.CENTER);
 
-        ui.text(format("play.level", config.levelNo()), width / 2f, 26f, 20f,
-                theme.textPrimary(), TextAlign.CENTER);
-
-        boolean accent = multiplier >= 100;
-        float badgeWidth = 84f;
-        float badgeX = width / 2f - badgeWidth - 8f;
-        ui.rect(badgeX, 56f, badgeWidth, 28f, accent ? theme.red() : theme.woodDark());
-        ui.rectOutline(badgeX, 56f, badgeWidth, 28f, 1.5f,
-                accent ? theme.torch() : theme.gold());
-        ui.text(format("play.multiplier", multiplier), badgeX + badgeWidth / 2f, 59f,
-                17f, accent ? theme.textPrimary() : theme.gold(), TextAlign.CENTER);
-        ui.text(Format.time(session.elapsedMillis()), width / 2f + 8f, 60f, 16f,
-                theme.textSecondary(), TextAlign.LEFT);
+        ui.text(format("play.level", config.levelNo()), plateX + 22f, plateY + 20f,
+                18f, theme.textPrimary(), TextAlign.LEFT);
 
         int lives = app.runs().activeRun()
                 .map(run -> run.livesRemaining())
                 .orElse(GameRun.LIVES_PER_RUN);
-        ui.text(format("play.lives", lives), 38f, ui.height() - 34f, 16f,
-                lives <= 1 ? theme.danger() : theme.gold(), TextAlign.LEFT);
+        ui.text(format("play.lives", lives), plateX + plateWidth - 22f,
+                plateY + 21f, 16f,
+                lives <= 1 ? theme.danger() : theme.gold(), TextAlign.RIGHT);
+
+        boolean accent = multiplier >= 100;
+        float badgeWidth = 70f;
+        float badgeHeight = 22f;
+        float badgeX = width / 2f - 86f;
+        float badgeY = plateY + 52f;
+        ui.rect(badgeX, badgeY, badgeWidth, badgeHeight,
+                accent ? theme.red() : theme.woodDark());
+        ui.rectOutline(badgeX, badgeY, badgeWidth, badgeHeight, 1.5f,
+                accent ? theme.torch() : theme.gold());
+        ui.text(format("play.multiplier", multiplier), badgeX + badgeWidth / 2f,
+                badgeY + 2f, 16f,
+                accent ? theme.textPrimary() : theme.gold(), TextAlign.CENTER);
+        ui.text(Format.time(session.elapsedMillis()), width / 2f + 2f, badgeY + 3f,
+                16f, theme.textSecondary(), TextAlign.LEFT);
 
         if (!app.platform().touch()) {
             ui.text(str("play.pauseHint"), width - 38f, ui.height() - 34f, 16f,
