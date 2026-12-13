@@ -671,8 +671,18 @@ public final class GlRenderer implements Renderer, UiRenderer {
         private float blue;
         private float alpha;
         private Sprite sprite;
-        /** Билборд поворачивается к камере; плоский лежит в плоскости XY. */
-        private boolean billboard = true;
+        /** Как ориентирован квад: к камере, в плоскости XY или на столе. */
+        private SpritePlane plane = SpritePlane.BILLBOARD;
+    }
+
+    /** Ориентация спрайтового квада. */
+    private enum SpritePlane {
+        /** Билборд разворачивается к камере. */
+        BILLBOARD,
+        /** Плоскость XY, нормаль по Z: логотип на знамени. */
+        FLAT,
+        /** Плоскость XZ, нормаль вверх: тень на столе. */
+        GROUND
     }
 
     private static final class ModelCommand {
@@ -985,19 +995,28 @@ public final class GlRenderer implements Renderer, UiRenderer {
     @Override
     public void drawSprite(float cx, float cy, float cz, float width, float height,
                            Sprite sprite, float red, float green, float blue, float alpha) {
-        addSprite(cx, cy, cz, width, height, sprite, red, green, blue, alpha, true);
+        addSprite(cx, cy, cz, width, height, sprite, red, green, blue, alpha,
+                SpritePlane.BILLBOARD);
     }
 
     @Override
     public void drawSpriteFlat(float cx, float cy, float cz, float width, float height,
                                Sprite sprite, float red, float green, float blue,
                                float alpha) {
-        addSprite(cx, cy, cz, width, height, sprite, red, green, blue, alpha, false);
+        addSprite(cx, cy, cz, width, height, sprite, red, green, blue, alpha,
+                SpritePlane.FLAT);
+    }
+
+    @Override
+    public void drawShadow(float cx, float cy, float cz, float width, float depth,
+                           float red, float green, float blue, float alpha) {
+        addSprite(cx, cy, cz, width, depth, Sprite.SHADOW, red, green, blue, alpha,
+                SpritePlane.GROUND);
     }
 
     private void addSprite(float cx, float cy, float cz, float width, float height,
                            Sprite sprite, float red, float green, float blue,
-                           float alpha, boolean billboard) {
+                           float alpha, SpritePlane plane) {
         if (spriteCount >= MAX_SPRITE_QUADS || alpha <= 0f) {
             return;
         }
@@ -1012,7 +1031,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
         command.green = green;
         command.blue = blue;
         command.alpha = alpha;
-        command.billboard = billboard;
+        command.plane = plane;
     }
 
     @Override
@@ -1485,10 +1504,10 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 if (command.sprite != sprite) {
                     continue;
                 }
-                if (command.billboard) {
-                    addBillboard(command);
-                } else {
-                    addFlatQuad(command);
+                switch (command.plane) {
+                    case BILLBOARD -> addBillboard(command);
+                    case FLAT -> addFlatQuad(command);
+                    case GROUND -> addGroundQuad(command);
                 }
                 vertices += 6;
             }
@@ -1497,17 +1516,19 @@ public final class GlRenderer implements Renderer, UiRenderer {
             }
             int texture = switch (sprite) {
                 case FLAME -> textures.flame();
-                case GLOW -> textures.glow();
+                case GLOW, SHADOW -> textures.glow();
+                case WAVE -> textures.wave();
                 case BANNER_LOGO -> textures.bannerLogo();
             };
             if (texture == 0) {
                 continue;
             }
             spriteBuffer.flip();
-            // Пламя и ореол — аддитивно; логотип на знамени — обычное
-            // альфа-смешивание, иначе пергамент и тёмная фигура логотипа
-            // складываются со сценой и теряют цвет.
+            // Пламя и ореол — аддитивно; логотип на знамени, тень на столе и
+            // голубая волна — обычное альфа-смешивание: аддитивная волна на
+            // тёплом зале выбеливается и не читается голубой.
             GL11.glBlendFunc(GL11.GL_SRC_ALPHA, sprite == Sprite.BANNER_LOGO
+                    || sprite == Sprite.SHADOW || sprite == Sprite.WAVE
                     ? GL11.GL_ONE_MINUS_SRC_ALPHA : GL11.GL_ONE);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
             GL30.glBindVertexArray(spriteVao);
@@ -1566,6 +1587,21 @@ public final class GlRenderer implements Renderer, UiRenderer {
         addSpriteVertex(x - halfWidth, y - halfHeight, z, 0f, 0f, command);
         addSpriteVertex(x + halfWidth, y + halfHeight, z, 1f, 1f, command);
         addSpriteVertex(x - halfWidth, y + halfHeight, z, 0f, 1f, command);
+    }
+
+    /** Тень лежит в плоскости стола: XZ, нормаль вверх. */
+    private void addGroundQuad(SpriteCommand command) {
+        float halfWidth = command.width * 0.5f;
+        float halfDepth = command.height * 0.5f;
+        float x = command.x;
+        float y = command.y;
+        float z = command.z;
+        addSpriteVertex(x - halfWidth, y, z - halfDepth, 0f, 0f, command);
+        addSpriteVertex(x - halfWidth, y, z + halfDepth, 0f, 1f, command);
+        addSpriteVertex(x + halfWidth, y, z + halfDepth, 1f, 1f, command);
+        addSpriteVertex(x - halfWidth, y, z - halfDepth, 0f, 0f, command);
+        addSpriteVertex(x + halfWidth, y, z + halfDepth, 1f, 1f, command);
+        addSpriteVertex(x + halfWidth, y, z - halfDepth, 1f, 0f, command);
     }
 
     private void addSpriteVertex(float x, float y, float z, float u, float v,

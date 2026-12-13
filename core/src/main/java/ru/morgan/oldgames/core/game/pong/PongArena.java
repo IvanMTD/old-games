@@ -28,6 +28,12 @@ public final class PongArena {
     /** Слой, на котором лежит поверхность стола. */
     public static final float TABLE_TOP_Y = 0.02f;
 
+    /**
+     * Высота центра мяча в нижней точке дуги: мяч касается стола нижней
+     * точкой сферы и упруго отскакивает.
+     */
+    public static final float BALL_GROUND_Y = TABLE_TOP_Y + BALL_RADIUS;
+
     private PongArena() {
     }
 

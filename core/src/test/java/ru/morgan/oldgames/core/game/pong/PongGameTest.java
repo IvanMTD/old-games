@@ -105,6 +105,58 @@ class PongGameTest {
     }
 
     @Test
+    void ballArcsUpFallsToTableAndReturnsToShieldHeight() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        start(game, game.levelConfig(1L, 4), clock);
+        // Длинный перелёт от щита игрока к щиту ИИ: дуга успевает взлететь,
+        // упасть на стол, отскочить и вернуться на высоту щита.
+        float face = -PongArena.PADDLE_X + PongArena.PADDLE_HALF_THICKNESS
+                + PongArena.BALL_RADIUS;
+        game.debugBeginRally(face, 0f, 12f, 0f);
+        game.debugPlaceAi(0f);
+
+        float startHeight = game.debugBallHeight();
+        float apex = startHeight;
+        float lowest = startHeight;
+        for (int tick = 0; tick < 180 && game.debugVelocityX() > 0f; tick++) {
+            tick(game, clock, InputState.IDLE);
+            apex = Math.max(apex, game.debugBallHeight());
+            lowest = Math.min(lowest, game.debugBallHeight());
+        }
+
+        assertTrue(game.debugVelocityX() < 0f, "мяч должен вернуться от щита ИИ");
+        assertTrue(apex > startHeight + 0.5f,
+                "мяч должен взлетать над высотой щита: " + apex);
+        assertTrue(lowest < PongArena.BALL_GROUND_Y + 0.12f,
+                "мяч должен доходить до стола: " + lowest);
+        assertEquals(PongArena.BALL_CENTER_Y, game.debugBallHeight(), 0.12f,
+                "к щиту мяч возвращается на высоту щита");
+    }
+
+    @Test
+    void missedBallFliesOffScreenDuringPointDelay() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        start(game, game.levelConfig(1L, 4), clock);
+        // Мяч у самой линии гола: ИИ стоит в другом углу и пропускает.
+        game.debugBeginRally(PongArena.HALF_LENGTH - 0.5f, 0f, 14f, 0f);
+        game.debugPlaceAi(-PongArena.HALF_WIDTH);
+        for (int tick = 0; tick < 30 && game.debugPlayerGoals() == 0; tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertEquals(1, game.debugPlayerGoals(), "мяч должен влететь в ворота");
+        float atGoal = game.debugBallX();
+        for (int tick = 0; tick < 8; tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertTrue(game.debugBallX() > atGoal + 0.5f,
+                "после гола мяч улетает за экран, а не замирает");
+        assertTrue(game.debugBallX() > PongArena.HALF_LENGTH + 0.5f,
+                "мяч должен уйти за линию гола: " + game.debugBallX());
+    }
+
+    @Test
     void idlePlayerLosesMatch() {
         PongGame game = new PongGame();
         TestClock clock = new TestClock();

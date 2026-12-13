@@ -226,7 +226,15 @@ public final class DesktopLauncher {
             capture(window, outputDir.resolve("05a-countdown.png"));
             // Отдельный кадр в момент выпада щитом: на нём видно, что гном
             // отбивает мяч щитом, а не просто стоит за доской.
-            pumpPlay(app, renderer, manualClock, 330, false);
+            pumpPlay(app, renderer, manualClock, 256, false);
+            // Гол на этом розыгрыше (0:1) случается на 286-м кадре игры:
+            // в старой версии мяч замирал на линии гола, теперь улетает.
+            capture(window, outputDir.resolve("05j-goal.png"));
+            pumpPlay(app, renderer, manualClock, 10, false);
+            capture(window, outputDir.resolve("05j2-goal-exit.png"));
+            pumpPlay(app, renderer, manualClock, 10, false);
+            capture(window, outputDir.resolve("05j3-goal-offscreen.png"));
+            pumpPlay(app, renderer, manualClock, 54, false);
             capture(window, outputDir.resolve("05-pong.png"));
             // Тот же кадр без параллакса: видно вклад height-карт, а не normal map.
             app.settings().setParallax(false);
@@ -256,6 +264,12 @@ public final class DesktopLauncher {
             capture(window, outputDir.resolve("05c-camera-player.png"));
             for (int step = 6; step <= 19; step++) {
                 pumpPlay(app, renderer, manualClock, 10, false);
+                if (step == 8) {
+                    // Мяч ударился о «магическую» стенку: голубая волна.
+                    capture(window, outputDir.resolve("05k-wall-wave.png"));
+                } else if (step == 9) {
+                    capture(window, outputDir.resolve("05k2-wall-wave.png"));
+                }
             }
             capture(window, outputDir.resolve("05d-camera-ai.png"));
 

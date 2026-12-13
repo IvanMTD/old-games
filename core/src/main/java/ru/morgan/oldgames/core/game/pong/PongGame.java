@@ -29,6 +29,13 @@ public final class PongGame implements Game {
 
     private static final float MAX_BALL_SPEED_FACTOR = 1.6f;
     private static final float BALL_SPEEDUP_PER_HIT = 0.45f;
+    /**
+     * Дуга полёта мяча: после удара он поднимается над щитом на 0,9 единицы,
+     * пролетает над столом, падает, отскакивает от стола и возвращается на
+     * высоту щита к следующему щиту. Замедление подбирается под время
+     * перелёта (см. {@link #resetArc()}), поэтому дуга всегда одна на перелёт.
+     */
+    private static final float ARC_LIFT = 0.9f;
     private static final float MAX_BOUNCE_ANGLE = (float) Math.toRadians(60);
     private static final float MIN_BOUNCE_OFFSET = 0.09f;
     private static final float MAX_STEP_DISTANCE = PongArena.BALL_RADIUS * 0.5f;
@@ -78,6 +85,15 @@ public final class PongGame implements Game {
     private float velocityX;
     private float velocityY;
     private float speed;
+    /**
+     * Высота центра мяча над сценой. Геймплей считается в плоскости X/Z,
+     * высота — это дуга полёта: она видна и даёт тень на столе.
+     */
+    private float ballHeight;
+    private float previousBallHeight;
+    private float velocityHeight;
+    /** Замедление вертикального полёта текущей дуги. */
+    private float gravity;
 
     private float playerY;
     private float previousPlayerY;
@@ -107,6 +123,8 @@ public final class PongGame implements Game {
     private boolean superArmed;
     /** В полёте супер-мяч: он летит строго прямо, а пропущенный гол — двойной. */
     private boolean superShot;
+    /** Пропущенный мяч улетает за экран, пока идёт пауза перед раундом. */
+    private boolean ballLeaving;
 
     private float lastPointerY = 0.5f;
     private LevelOutcome outcome = LevelOutcome.running();
@@ -215,9 +233,14 @@ public final class PongGame implements Game {
         previousBallY = 0f;
         velocityX = 0f;
         velocityY = 0f;
+        ballHeight = PongArena.BALL_CENTER_Y;
+        previousBallHeight = ballHeight;
+        velocityHeight = 0f;
+        gravity = 0f;
         ballTouchedByPlayer = false;
         superArmed = false;
         superShot = false;
+        ballLeaving = false;
         scene.onSuperCancelled();
     }
 
@@ -228,6 +251,7 @@ public final class PongGame implements Game {
         }
         previousBallX = ballX;
         previousBallY = ballY;
+        previousBallHeight = ballHeight;
         previousPlayerY = playerY;
         previousAiY = aiY;
 
@@ -242,6 +266,9 @@ public final class PongGame implements Game {
                 }
             }
             case POINT -> {
+                if (ballLeaving) {
+                    flyOutBall((float) fixedDt);
+                }
                 phaseTimer -= (float) fixedDt;
                 if (phaseTimer <= 0f) {
                     if (matchFinished()) {
@@ -325,6 +352,7 @@ public final class PongGame implements Game {
         float angle = (context.random().nextFloat() * 2f - 1f) * (float) Math.toRadians(28);
         velocityX = direction * speed * (float) Math.cos(angle);
         velocityY = speed * (float) Math.sin(angle);
+        resetArc();
     }
 
     /**
@@ -359,6 +387,7 @@ public final class PongGame implements Game {
                 bouncedSpeed * SUPER_STRIKE_SPEED_FACTOR);
         velocityX = direction * speed;
         velocityY = 0f;
+        resetArc();
         superArmed = false;
         superShot = true;
         if (direction > 0f) {
@@ -387,15 +416,18 @@ public final class PongGame implements Game {
         float oldY = ballY;
         float newX = ballX + velocityX * dt;
         float newY = ballY + velocityY * dt;
+        advanceBallHeight(dt);
 
         float wall = PongArena.HALF_WIDTH - PongArena.BALL_RADIUS;
         if (newY > wall) {
             newY = 2f * wall - newY;
             velocityY = -Math.abs(velocityY);
+            scene.onWallHit(newX, ballHeight, wall);
             context.audio().play(Audio.Cue.WALL_HIT);
         } else if (newY < -wall) {
             newY = -2f * wall - newY;
             velocityY = Math.abs(velocityY);
+            scene.onWallHit(newX, ballHeight, -wall);
             context.audio().play(Audio.Cue.WALL_HIT);
         }
 
@@ -437,6 +469,38 @@ public final class PongGame implements Game {
         ballY = newY;
     }
 
+    /**
+     * Вертикальная часть полёта: дуга с упругим отскоком от стола. Скорость
+     * отскока сохраняется, поэтому мяч возвращается на ту же высоту, с
+     * которой начал падать.
+     */
+    private void advanceBallHeight(float dt) {
+        float next = ballHeight + velocityHeight * dt - 0.5f * gravity * dt * dt;
+        velocityHeight -= gravity * dt;
+        if (next <= PongArena.BALL_GROUND_Y) {
+            next = 2f * PongArena.BALL_GROUND_Y - next;
+            velocityHeight = Math.abs(velocityHeight);
+        }
+        ballHeight = next;
+    }
+
+    /**
+     * Дуга после удара или подачи. Время до плоскости следующего щита задаёт
+     * замедление так, чтобы мяч успел подняться на {@link #ARC_LIFT}, упасть
+     * на стол, отскочить и вернуться на высоту щита ровно к контакту со
+     * следующим щитом.
+     */
+    private void resetArc() {
+        float nextFace = velocityX >= 0f
+                ? PongArena.PADDLE_X - PongArena.PADDLE_HALF_THICKNESS - PongArena.BALL_RADIUS
+                : -PongArena.PADDLE_X + PongArena.PADDLE_HALF_THICKNESS + PongArena.BALL_RADIUS;
+        float crossing = Math.abs(nextFace - ballX) / Math.max(0.1f, Math.abs(velocityX));
+        crossing = Math.max(0.25f, crossing);
+        float apex = ballHeight + ARC_LIFT;
+        gravity = 8f * (apex - PongArena.BALL_GROUND_Y) / (crossing * crossing);
+        velocityHeight = (float) Math.sqrt(2f * gravity * (apex - ballHeight));
+    }
+
     private void bounceOffPaddle(float direction, float hitY, float paddleY) {
         if (direction > 0f && superArmed) {
             launchSuperStrike(direction, hitY);
@@ -450,6 +514,7 @@ public final class PongGame implements Game {
         speed = Math.min(maxSpeed, speed + BALL_SPEEDUP_PER_HIT);
         velocityX = direction * speed * (float) Math.cos(angle);
         velocityY = speed * (float) Math.sin(angle);
+        resetArc();
         if (direction > 0f) {
             ballTouchedByPlayer = true;
         } else {
@@ -475,6 +540,8 @@ public final class PongGame implements Game {
         }
         superArmed = false;
         superShot = false;
+        // Пропущенный мяч уходит за экран, а не замирает на линии гола.
+        ballLeaving = true;
         scene.onSuperCancelled();
         phase = Phase.POINT;
         phaseTimer = config.floatParam("pointDelay", POINT_DELAY);
@@ -486,6 +553,16 @@ public final class PongGame implements Game {
 
     private boolean matchFinished() {
         return playerGoals >= MATCH_GOALS || aiGoals >= MATCH_GOALS;
+    }
+
+    /**
+     * Мяч улетает за экран после гола: без столкновений и розыгрыша, только
+     * движение по инерции, пока идёт пауза перед новым раундом.
+     */
+    private void flyOutBall(float dt) {
+        ballX += velocityX * dt;
+        ballY += velocityY * dt;
+        advanceBallHeight(dt);
     }
 
     /**
@@ -548,10 +625,12 @@ public final class PongGame implements Game {
     public void render(Renderer renderer, double alpha) {
         float interpolatedBallX = lerp(previousBallX, ballX, alpha);
         float interpolatedBallY = lerp(previousBallY, ballY, alpha);
+        float interpolatedBallHeight = lerp(previousBallHeight, ballHeight, alpha);
         float interpolatedPlayerY = lerp(previousPlayerY, playerY, alpha);
         float interpolatedAiY = lerp(previousAiY, aiY, alpha);
-        scene.render(renderer, interpolatedBallX, interpolatedBallY,
-                interpolatedPlayerY, interpolatedAiY, paddleHalfHeight,
+        scene.render(renderer, interpolatedBallX, interpolatedBallHeight,
+                interpolatedBallY, interpolatedPlayerY, interpolatedAiY,
+                paddleHalfHeight,
                 context == null ? 0d : context.elapsedSeconds(), superShot);
     }
 
@@ -573,9 +652,14 @@ public final class PongGame implements Game {
         ballY = y;
         previousBallX = x;
         previousBallY = y;
+        ballHeight = PongArena.BALL_CENTER_Y;
+        previousBallHeight = ballHeight;
         velocityX = vx;
         velocityY = vy;
+        velocityHeight = 0f;
+        gravity = 0f;
         speed = (float) Math.sqrt(vx * vx + vy * vy);
+        resetArc();
         superArmed = false;
         superShot = false;
     }
@@ -598,6 +682,10 @@ public final class PongGame implements Game {
 
     float debugBallY() {
         return ballY;
+    }
+
+    float debugBallHeight() {
+        return ballHeight;
     }
 
     float debugVelocityX() {

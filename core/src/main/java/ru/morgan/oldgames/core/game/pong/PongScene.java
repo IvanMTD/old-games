@@ -15,7 +15,9 @@ import ru.morgan.oldgames.core.render.Sprite;
  * 2.5D-подача Понга: зал, гномы-щитоносцы вместо ракеток и огненный мяч. Щиты
  * стоят на линии удара, покачиваются и делают короткий выпад, когда мяч
  * отскакивает от гнома. Мяч — раскалённое ядро с пламенем и собственным светом;
- * за ним тянется шлейф из затухающих искр.
+ * за ним тянется шлейф из затухающих искр. Мяч летит по дуге: после удара
+ * взлетает, падает на стол и отскакивает; тень на столе показывает его
+ * положение по столу, чтобы по 2.5D-картинке читалось, куда он летит.
  */
 final class PongScene {
 
@@ -39,6 +41,19 @@ final class PongScene {
             - PongArena.PADDLE_HALF_THICKNESS - PongArena.BALL_RADIUS;
     private static final float BASH_DECAY = 3.4f;
     /**
+     * Тень на столе лежит чуть выше столешницы и центральной линии: иначе она
+     * проваливается в дерево и режется полосой разметки.
+     */
+    private static final float SHADOW_LAYER_Y = 0.08f;
+    /** Размер пятна тени при мяче у стола; выше мяч — пятно шире и бледнее. */
+    private static final float SHADOW_SIZE = 1.25f;
+    /** Жизнь голубой волны от удара мяча о «магическую» стенку. */
+    private static final float RIPPLE_LIFE = 0.55f;
+    /** Разлёт кольца волны: размер спрайта в конце жизни. */
+    private static final float RIPPLE_SPREAD = 3.4f;
+    /** За краем стола тени уже не на что падать. */
+    private static final float SHADOW_MAX_X = 10.45f;
+    /**
      * Клипы {@code beating} и {@code super strike} — по 40 кадров при 30 fps
      * (1,33 с). Клип играет один раз от начала до конца, поэтому у отбивания и
      * супер-удара свои таймеры, а {@code bash} остаётся физикой щита.
@@ -61,8 +76,13 @@ final class PongScene {
     private record TrailPoint(float x, float y, float z, double born, float life) {
     }
 
+    /** Точка удара мяча о «магическую» стенку: там расходится волна. */
+    private record WallRipple(float x, float y, float z, double born) {
+    }
+
     private final Hall hall = new Hall();
     private final List<TrailPoint> trail = new ArrayList<>();
+    private final List<WallRipple> ripples = new ArrayList<>();
     private final Lighting.PointLight ballLight = new Lighting.PointLight(
             new Vector3f(), new Vector3f(BALL_COLOR), BALL_LIGHT_RADIUS);
     private final GnomeState left = new GnomeState(-1f);
@@ -73,12 +93,15 @@ final class PongScene {
     private float lastY;
     private boolean hasPreviousFrame;
     private double previousTime;
+    /** Время последнего кадра: волна рождается в момент удара, а не рендера. */
+    private double lastRenderTime;
 
-    void render(Renderer renderer, float ballX, float ballY,
+    void render(Renderer renderer, float ballX, float ballHeight, float ballY,
                 float playerY, float aiY, float paddleHalfHeight, double timeSeconds,
                 boolean superShot) {
-        updateBallLight(ballX, ballY, timeSeconds, superShot);
-        updateTrail(ballX, ballY, timeSeconds, superShot);
+        lastRenderTime = timeSeconds;
+        updateBallLight(ballX, ballHeight, ballY, timeSeconds, superShot);
+        updateTrail(ballX, ballHeight, ballY, timeSeconds, superShot);
         float dt = hasPreviousFrame
                 ? (float) (timeSeconds - previousTime) : 0f;
         dt = Math.max(0f, Math.min(0.1f, dt));
@@ -98,9 +121,11 @@ final class PongScene {
         PongGnome.draw(renderer, 1f, aiY, shieldRadius,
                 right.pose(timeSeconds), timeSeconds);
         drawBashSparks(renderer);
+        drawWallRipples(renderer, timeSeconds);
 
+        drawBallShadow(renderer, ballX, ballHeight, ballY);
         drawTrail(renderer, timeSeconds);
-        drawFireball(renderer, ballX, ballY, timeSeconds, superShot);
+        drawFireball(renderer, ballX, ballHeight, ballY, timeSeconds, superShot);
     }
 
     /** Короткая вспышка искр на кромке щита в момент отбивания. */
@@ -128,6 +153,59 @@ final class PongScene {
                     0.10f, 0.10f, Sprite.GLOW,
                     1.0f, 0.90f, 0.60f, 0.75f * bash);
         }
+    }
+
+    /**
+     * Голубые волны от удара о стенку: кольцо расходится по плоскости стенки
+     * и гаснет, а в точке касания вспыхивает свет. Без этой подсказки отскок
+     * от невидимой стенки выглядел как поворот мяча в воздухе.
+     */
+    private void drawWallRipples(Renderer renderer, double timeSeconds) {
+        while (!ripples.isEmpty()
+                && timeSeconds - ripples.get(0).born() > RIPPLE_LIFE) {
+            ripples.remove(0);
+        }
+        for (WallRipple ripple : ripples) {
+            float t = (float) ((timeSeconds - ripple.born()) / RIPPLE_LIFE);
+            float fade = Math.max(0f, 1f - t);
+            float size = 0.9f + t * RIPPLE_SPREAD;
+            // Плоский спрайт в плоскости XY: волна лежит на плоскости стенки.
+            renderer.drawSpriteFlat(ripple.x(), ripple.y(), ripple.z(),
+                    size, size, Sprite.WAVE,
+                    0.35f, 0.72f, 1.0f, 0.85f * fade * fade);
+            renderer.drawSpriteFlat(ripple.x(), ripple.y(), ripple.z(),
+                    size * 0.62f, size * 0.62f, Sprite.WAVE,
+                    0.55f, 0.85f, 1.0f, 0.55f * fade * fade);
+            // Вспышка ровно в точке касания.
+            float flash = 0.5f * fade + 0.2f;
+            renderer.drawSprite(ripple.x(), ripple.y(), ripple.z(),
+                    flash, flash, Sprite.GLOW,
+                    0.45f, 0.78f, 1.0f, 0.75f * fade);
+        }
+    }
+
+    /**
+     * Тень на столе под мячом: показывает, где мяч находится по столу, пока
+     * он летит по дуге. Чем выше мяч, тем шире и бледнее пятно — по нему
+     * читается высота.
+     */
+    private void drawBallShadow(Renderer renderer, float ballX,
+                                float ballHeight, float ballY) {
+        if (Math.abs(ballX) > SHADOW_MAX_X) {
+            // Гол: мяч улетел за стол, падать тени некуда.
+            return;
+        }
+        float lift = Math.max(0f, ballHeight - PongArena.BALL_GROUND_Y);
+        float spread = 1f + lift * 0.12f;
+        float alpha = 0.72f / (1f + lift * 0.16f);
+        renderer.drawShadow(ballX, SHADOW_LAYER_Y, ballY,
+                SHADOW_SIZE * spread, SHADOW_SIZE * spread,
+                0f, 0f, 0f, alpha);
+    }
+
+    /** Удар мяча о «магическую» стенку сверху или снизу: там расходится волна. */
+    void onWallHit(float ballX, float ballHeight, float wallZ) {
+        ripples.add(new WallRipple(ballX, ballHeight, wallZ, lastRenderTime));
     }
 
     /**
@@ -276,9 +354,9 @@ final class PongScene {
         }
     }
 
-    private void updateBallLight(float ballX, float ballY, double timeSeconds,
-                                 boolean superShot) {
-        ballLight.position().set(ballX, PongArena.BALL_CENTER_Y, ballY);
+    private void updateBallLight(float ballX, float ballHeight, float ballY,
+                                 double timeSeconds, boolean superShot) {
+        ballLight.position().set(ballX, ballHeight, ballY);
         float flicker = 0.86f + 0.10f * (float) Math.sin(timeSeconds * 13.7d)
                 + 0.06f * (float) Math.sin(timeSeconds * 23.1d + 0.9d);
         float gain = BALL_LIGHT_GAIN * (superShot ? 1.55f : 1f);
@@ -286,8 +364,8 @@ final class PongScene {
         hall.lighting().setPointLight(BALL_LIGHT, ballLight);
     }
 
-    private void updateTrail(float ballX, float ballY, double timeSeconds,
-                             boolean superShot) {
+    private void updateTrail(float ballX, float ballHeight, float ballY,
+                             double timeSeconds, boolean superShot) {
         if (!hasLast) {
             hasLast = true;
             lastX = ballX;
@@ -304,8 +382,9 @@ final class PongScene {
             trail.clear();
         } else if (distance >= step) {
             // Y — высота над столом, Z — игровая координата мяча: если положить
-            // их наоборот, шлейф улетает от мяча в сторону.
-            trail.add(new TrailPoint(ballX, PongArena.BALL_CENTER_Y, ballY,
+            // их наоборот, шлейф улетает от мяча в сторону. Высота берётся у
+            // мяча, поэтому шлейф повторяет дугу и отскок от стола.
+            trail.add(new TrailPoint(ballX, ballHeight, ballY,
                     timeSeconds, life));
             lastX = ballX;
             lastY = ballY;
@@ -338,14 +417,14 @@ final class PongScene {
         }
     }
 
-    private void drawFireball(Renderer renderer, float ballX, float ballY,
-                              double timeSeconds, boolean superShot) {
+    private void drawFireball(Renderer renderer, float ballX, float ballHeight,
+                              float ballY, double timeSeconds, boolean superShot) {
         float flicker = 0.88f + 0.12f * (float) Math.sin(timeSeconds * 17.3d);
 
         // Ядро: тёмно-оранжевая сфера с сильной эмиссией. У супер-мяча ядро
         // белее и ярче, чтобы он читался как отдельный «выстрел».
         float emission = superShot ? 4.0f : 2.8f;
-        renderer.drawSphere(ballX, PongArena.BALL_CENTER_Y, ballY,
+        renderer.drawSphere(ballX, ballHeight, ballY,
                 PongArena.BALL_RADIUS, 1.0f, superShot ? 0.72f : 0.45f,
                 superShot ? 0.32f : 0.10f, emission, Material.NONE);
 
@@ -354,9 +433,9 @@ final class PongScene {
         float boost = superShot ? 1.45f : 1f;
         float width = 0.85f * flicker * boost;
         float height = 0.80f * flicker * boost;
-        renderer.drawSprite(ballX, PongArena.BALL_CENTER_Y, ballY,
+        renderer.drawSprite(ballX, ballHeight, ballY,
                 width, height, Sprite.FLAME, 1.0f, 0.50f, 0.13f, 0.92f);
-        renderer.drawSprite(ballX, PongArena.BALL_CENTER_Y - 0.02f, ballY,
+        renderer.drawSprite(ballX, ballHeight - 0.02f, ballY,
                 width * 0.55f, height * 0.8f, Sprite.FLAME,
                 1.0f, 0.86f, 0.42f, 0.80f);
 
@@ -368,7 +447,7 @@ final class PongScene {
             float angle = i * 1.7f + (float) timeSeconds * 4f;
             renderer.drawSprite(
                     ballX + (float) Math.cos(angle) * (0.25f + phase * 0.7f),
-                    PongArena.BALL_CENTER_Y + 0.15f + phase * 0.55f,
+                    ballHeight + 0.15f + phase * 0.55f,
                     ballY + (float) Math.sin(angle) * (0.25f + phase * 0.7f),
                     0.10f, 0.10f, Sprite.GLOW,
                     1.0f, 0.60f, 0.18f, 0.7f * (1f - phase));
