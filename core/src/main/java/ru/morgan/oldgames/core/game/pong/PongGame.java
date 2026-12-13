@@ -48,6 +48,11 @@ public final class PongGame implements Game {
     private static final float STRIKE_ZONE = 2.6f;
     /** Супер-мяч быстрее обычного отскока примерно на четверть. */
     private static final float SUPER_STRIKE_SPEED_FACTOR = 1.25f;
+    /**
+     * Сколько ударов о щиты нужно, чтобы мяч разгорелся. До этого он тёмное
+     * ядро с тлеющим следом; первый супер-удар зажигает его сразу.
+     */
+    private static final int BALL_IGNITION_HITS = 3;
     /** Пропущенный супер-мяч — «удвоенные очки»: гол засчитывается за два. */
     private static final int SUPER_GOAL_GOALS = 2;
     /**
@@ -123,6 +128,10 @@ public final class PongGame implements Game {
     private boolean superArmed;
     /** В полёте супер-мяч: он летит строго прямо, а пропущенный гол — двойной. */
     private boolean superShot;
+    /** Сколько раз мяч отскочил от щитов в этом матче. */
+    private int ballHits;
+    /** Мяч разгорелся: удары о щиты или первый супер-удар. */
+    private boolean ballBurning;
     /** Пропущенный мяч улетает за экран, пока идёт пауза перед раундом. */
     private boolean ballLeaving;
 
@@ -219,6 +228,8 @@ public final class PongGame implements Game {
         this.aiLastDirection = 0;
         this.superArmed = false;
         this.superShot = false;
+        this.ballHits = 0;
+        this.ballBurning = false;
 
         resetServe(levelConfig.floatParam("serveDelay", SERVE_DELAY));
         updateHud();
@@ -380,16 +391,23 @@ public final class PongGame implements Game {
         }
     }
 
-    /** Супер-удар: строго прямой полёт со скоростью выше обычного отскока. */
+    /** Супер-удар: строго прямой полёт без дуги по высоте, со скоростью выше обычной. */
     private void launchSuperStrike(float direction, float hitY) {
         float bouncedSpeed = Math.min(maxSpeed, speed + BALL_SPEEDUP_PER_HIT);
         speed = Math.min(maxSpeed * SUPER_STRIKE_SPEED_FACTOR,
                 bouncedSpeed * SUPER_STRIKE_SPEED_FACTOR);
         velocityX = direction * speed;
         velocityY = 0f;
-        resetArc();
+        // Супер-мяч — прямой выстрел на высоте щита: ни вертикальной дуги, ни
+        // отскока от стола. Так он читается как «пробивной» удар, а не как
+        // обычный навес; шлейф у него плотнее и живёт дольше.
+        ballHeight = PongArena.BALL_CENTER_Y;
+        previousBallHeight = ballHeight;
+        velocityHeight = 0f;
+        gravity = 0f;
         superArmed = false;
         superShot = true;
+        ballBurning = true;
         if (direction > 0f) {
             ballTouchedByPlayer = true;
         }
@@ -502,6 +520,7 @@ public final class PongGame implements Game {
     }
 
     private void bounceOffPaddle(float direction, float hitY, float paddleY) {
+        registerShieldHit();
         if (direction > 0f && superArmed) {
             launchSuperStrike(direction, hitY);
             return;
@@ -523,6 +542,17 @@ public final class PongGame implements Game {
         }
         scene.onPaddleHit(direction, hitY);
         context.audio().play(Audio.Cue.PADDLE_HIT);
+    }
+
+    /**
+     * Удар мяча о щит: после третьего удара в матче мяч разгорается и остаётся
+     * горящим до конца матча. Первый супер-удар зажигает его сразу.
+     */
+    private void registerShieldHit() {
+        ballHits++;
+        if (ballHits >= BALL_IGNITION_HITS) {
+            ballBurning = true;
+        }
     }
 
     private void scoreGoal(boolean playerScored) {
@@ -631,12 +661,18 @@ public final class PongGame implements Game {
         scene.render(renderer, interpolatedBallX, interpolatedBallHeight,
                 interpolatedBallY, interpolatedPlayerY, interpolatedAiY,
                 paddleHalfHeight,
-                context == null ? 0d : context.elapsedSeconds(), superShot);
+                context == null ? 0d : context.elapsedSeconds(), superShot,
+                ballBurning);
     }
 
     @Override
     public LevelOutcome outcome() {
         return outcome;
+    }
+
+    @Override
+    public float ballCourtY() {
+        return ballY;
     }
 
     @Override
@@ -714,6 +750,14 @@ public final class PongGame implements Game {
 
     boolean debugSuperShot() {
         return superShot;
+    }
+
+    boolean debugBallBurning() {
+        return ballBurning;
+    }
+
+    int debugBallHits() {
+        return ballHits;
     }
 
     int debugPlayerGoals() {

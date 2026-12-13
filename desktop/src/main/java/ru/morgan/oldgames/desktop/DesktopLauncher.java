@@ -17,6 +17,7 @@ import org.lwjgl.system.MemoryStack;
 
 import ru.morgan.oldgames.core.App;
 import ru.morgan.oldgames.core.concurrent.Threads;
+import ru.morgan.oldgames.core.game.pong.PongArena;
 import ru.morgan.oldgames.core.input.Action;
 import ru.morgan.oldgames.core.input.InputState;
 import ru.morgan.oldgames.core.loop.FixedStep;
@@ -285,7 +286,7 @@ public final class DesktopLauncher {
             // детерминирован (seed 777, уровень 4), поэтому кадры фиксированы.
             app.screens().replace(new PlayScreen(app));
             pump(app, renderer, manualClock, 181);
-            pumpPlaySuper(app, renderer, manualClock, 442, window, outputDir);
+            pumpPlaySuper(app, renderer, manualClock, 300, window, outputDir);
 
             app.screens().replace(new PlayScreen(app));
             pump(app, renderer, manualClock, 4800);
@@ -458,9 +459,9 @@ public final class DesktopLauncher {
     }
 
     /**
-     * Розыгрыш с зажатым пробелом: как только мяч входит в поле удара, гном
-     * замахивается, а на контакте бьёт супер-ударом. Кадры замаха, выпада и
-     * шлейфа сняты на детерминированном сценарии.
+     * Розыгрыш с зажатым пробелом: ракетка ведётся за мячом, поэтому первый же
+     * принятый мяч становится прямым супер-ударом. Кадры замаха, удара и
+     * прямого шлейфа сняты на детерминированном сценарии (seed 777, уровень 4).
      */
     private static void pumpPlaySuper(App app, GlRenderer renderer, ManualClock clock,
                                       int frames, DesktopWindow window, Path outputDir) {
@@ -470,18 +471,23 @@ public final class DesktopLauncher {
             renderer.refreshViewport();
             clock.advance(1d / 60d);
             app.tick();
-            float pointerY = 0.5f + 0.35f * (float) Math.sin(frame / 22d);
+            // Игрок ведёт ракетку за мячом и держит пробел: любой принятый
+            // мяч сразу становится прямым супер-ударом.
+            float ballY = app.screens().top() instanceof PlayScreen play
+                    ? play.ballCourtY() : Float.NaN;
+            float pointerY = Float.isNaN(ballY) ? 0.5f
+                    : 0.5f + ballY / (2f * PongArena.HALF_WIDTH);
             InputState input = new InputState(0f, 0f, 0.5f, pointerY,
                     false, false, false, Set.of(Action.FIRE), Set.of());
             fixedStep.advance(1d / 60d, step -> app.screens().update(step, input, ui));
             app.screens().render(renderer, 0.5d);
             app.runPosted();
-            if (frame == 412) {
-                capture(window, outputDir.resolve("05g-super-charge.png"));
-            } else if (frame == 422) {
-                capture(window, outputDir.resolve("05h-super-strike.png"));
-            } else if (frame == 430) {
-                capture(window, outputDir.resolve("05i-super-trail.png"));
+            if (frame == 220) {
+                capture(window, outputDir.resolve("05s-super-charge.png"));
+            } else if (frame == 240) {
+                capture(window, outputDir.resolve("05t-super-strike.png"));
+            } else if (frame == 260) {
+                capture(window, outputDir.resolve("05u-super-trail.png"));
             }
         }
     }

@@ -28,7 +28,18 @@ public final class Hall {
      * поэтому её размеры ниже заданы в долях этой высоты.
      */
     private static final float CANDELABRA_HEIGHT = 2.90f;
-    private static final float FLOOR_Y = -1.70f;
+    /**
+     * Верхняя плоскость пола: на ней стоят канделябры и гномы Понга. Пол
+     * зала — единственная «земля» сцены, поэтому высоту отдают наружу, чтобы
+     * бойцы не висели на уровне столешницы.
+     */
+    public static final float FLOOR_Y = -1.70f;
+    /**
+     * Верх красного ковра у стола: гномы Понга стоят именно на этой видимой
+     * поверхности, иначе каблуки уходят в ковёр, а не «проваливаются» и не
+     * висят над полом.
+     */
+    public static final float CARPET_TOP_Y = FLOOR_Y + 0.047f;
     /** Положения свечей в долях высоты модели (замерены по glTF-узлу 02). */
     private static final float[] CANDLE_X = {-0.410f, -0.001f, 0.407f};
     private static final float[] CANDLE_BASE = {0.921f, 0.989f, 0.919f};
@@ -163,13 +174,13 @@ public final class Hall {
     private void drawArchitecture(Renderer renderer) {
         // Пол, ковёр, стены и потолок не отбрасывают тень: иначе зал целиком
         // оказывается в собственной тени.
-        renderer.drawBox(0f, -2.2f, 0f, 25f, 0.5f, 22.5f,
+        renderer.drawBox(0f, FLOOR_Y - 0.5f, 0f, 25f, 0.5f, 22.5f,
                 0.44f, 0.41f, 0.37f, 0f, Material.FLOOR, false);
-        renderer.drawBox(0f, -1.665f, 0f, 13.5f, 0.012f, 9.5f,
+        renderer.drawBox(0f, CARPET_TOP_Y - 0.012f, 0f, 13.5f, 0.012f, 9.5f,
                 0.52f, 0.11f, 0.09f, 0f, Material.CLOTH, false);
-        renderer.drawBox(0f, -1.648f, 0f, 13.5f, 0.006f, 0.10f,
+        renderer.drawBox(0f, FLOOR_Y + 0.052f, 0f, 13.5f, 0.006f, 0.10f,
                 0.80f, 0.58f, 0.20f, 0f, Material.GOLD, false);
-        renderer.drawBox(0f, -1.648f, 0f, 0.10f, 0.006f, 9.5f,
+        renderer.drawBox(0f, FLOOR_Y + 0.052f, 0f, 0.10f, 0.006f, 9.5f,
                 0.80f, 0.58f, 0.20f, 0f, Material.GOLD, false);
 
         // Стены оштукатурены, но местами штукатурка обсыпалась: маску сколов и

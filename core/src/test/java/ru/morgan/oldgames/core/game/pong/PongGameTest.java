@@ -14,6 +14,7 @@ import ru.morgan.oldgames.core.platform.SilentAudio;
 import ru.morgan.oldgames.core.progress.LevelRules;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -294,6 +295,63 @@ class PongGameTest {
         assertTrue(game.debugVelocityX() < 0f, "ИИ вернул супер-мяч");
         assertTrue(!game.debugSuperShot(), "после возврата супер-статус снят");
         assertEquals(0, game.debugPlayerGoals());
+    }
+
+    @Test
+    void superStrikeFliesFlatWithoutArc() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        start(game, game.levelConfig(1L, 4), clock);
+
+        game.debugPlacePlayer(0f);
+        game.debugPlaceAi(PongArena.HALF_WIDTH);
+        game.debugBeginRally(-7f, 0f, -10f, 0f);
+        tick(game, clock, fire());
+        runUntilPlayerBounce(game, clock);
+        assertTrue(game.debugSuperShot(), "супер-удар должен уйти в полёт");
+
+        for (int tick = 0; tick < 20; tick++) {
+            tick(game, clock, InputState.IDLE);
+            assertEquals(PongArena.BALL_CENTER_Y, game.debugBallHeight(), 1e-3f,
+                    "супер-мяч летит прямо, без дуги по высоте");
+        }
+    }
+
+    @Test
+    void superStrikeIgnitesColdBall() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        start(game, game.levelConfig(1L, 4), clock);
+
+        assertFalse(game.debugBallBurning(), "в начале матча мяч ещё не горит");
+        game.debugPlacePlayer(0f);
+        game.debugBeginRally(-7f, 0f, -10f, 0f);
+        tick(game, clock, fire());
+        runUntilPlayerBounce(game, clock);
+
+        assertTrue(game.debugSuperShot(), "супер-удар должен уйти в полёт");
+        assertTrue(game.debugBallBurning(),
+                "первый супер-удар зажигает ещё не горящий мяч");
+    }
+
+    @Test
+    void ballIgnitesAfterThreeShieldHits() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        start(game, game.levelConfig(1L, 4), clock);
+
+        assertFalse(game.debugBallBurning(), "в начале матча мяч ещё не горит");
+        game.debugPlacePlayer(0f);
+        game.debugPlaceAi(0f);
+        game.debugBeginRally(-7f, 0f, 10f, 0f);
+        for (int tick = 0; tick < 600 && game.debugBallHits() < 3
+                && !game.outcome().finished(); tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+
+        assertEquals(3, game.debugBallHits(), "мяч трижды отскочил от щитов");
+        assertTrue(game.debugBallBurning(),
+                "после трёх ударов о щиты мяч разгорается");
     }
 
     @Test
