@@ -101,6 +101,12 @@ final class PongScene {
     /** Время последнего кадра: волна рождается в момент удара, а не рендера. */
     private double lastRenderTime;
 
+    PongScene() {
+        // Огненный мяч — отдельная карта теней: у свечей карты сгруппированы
+        // по канделябрам, а мяч ходит по всему столу и светит ярче их.
+        hall.lighting().setPointShadowGroup(BALL_LIGHT, 4);
+    }
+
     void render(Renderer renderer, float ballX, float ballHeight, float ballY,
                 float playerY, float aiY, float paddleHalfHeight, double timeSeconds,
                 boolean superShot, boolean burning) {
@@ -215,6 +221,15 @@ final class PongScene {
     }
 
     /**
+     * Мяч отскочил от столешницы: доска на миг наклоняется в сторону упавшего
+     * мяча и пружиной возвращается ровно. Геймплей от этого не меняется —
+     * это только подача «стол висит в воздухе».
+     */
+    void onTableHit(float ballX, float ballZ, float strength) {
+        hall.tableHit(ballX, ballZ, strength);
+    }
+
+    /**
      * Точный удар мяча по щиту из игровой логики ({@code bounceOffPaddle}).
      * {@code direction > 0} — левый гном (мяч уходит вправо), иначе правый.
      */
@@ -244,6 +259,16 @@ final class PongScene {
     /** Сколько точек шлейфа живо сейчас (для тестов). */
     int trailSize() {
         return trail.size();
+    }
+
+    /** Крен столешницы от ударов мяча (для тестов). */
+    float tableTiltRoll() {
+        return hall.tableTiltRoll();
+    }
+
+    /** Тангаж столешницы от ударов мяча (для тестов). */
+    float tableTiltPitch() {
+        return hall.tableTiltPitch();
     }
 
     /** Состояние одного гнома: выпад/наклон, фаза шага и клипы анимации. */
@@ -457,11 +482,13 @@ final class PongScene {
         }
 
         // Ядро: тёмно-оранжевая сфера с сильной эмиссией. У супер-мяча ядро
-        // белее и ярче, чтобы он читался как отдельный «выстрел».
+        // белее и ярче, чтобы он читался как отдельный «выстрел». Ядро не
+        // отбрасывает тень: мяч сам источник света, иначе он заслонил бы
+        // собственную карту теней.
         float emission = superShot ? 4.0f : 2.8f;
         renderer.drawSphere(ballX, ballHeight, ballY,
                 PongArena.BALL_RADIUS, 1.0f, superShot ? 0.72f : 0.45f,
-                superShot ? 0.32f : 0.10f, emission, Material.NONE);
+                superShot ? 0.32f : 0.10f, emission, Material.NONE, false);
 
         // Пламя вокруг ядра — коротким огненным венчиком, без длинного языка
         // над мячом: он читался как отдельное свечение.
@@ -497,7 +524,8 @@ final class PongScene {
     private void drawColdBall(Renderer renderer, float ballX, float ballHeight,
                               float ballY, double timeSeconds, float flicker) {
         renderer.drawSphere(ballX, ballHeight, ballY,
-                PongArena.BALL_RADIUS, 0.32f, 0.22f, 0.15f, 0.18f, Material.NONE);
+                PongArena.BALL_RADIUS, 0.32f, 0.22f, 0.15f, 0.18f,
+                Material.NONE, false);
         renderer.drawSprite(ballX, ballHeight, ballY,
                 0.62f, 0.62f, Sprite.GLOW, 1.0f, 0.38f, 0.10f, 0.38f * flicker);
         for (int i = 0; i < 3; i++) {

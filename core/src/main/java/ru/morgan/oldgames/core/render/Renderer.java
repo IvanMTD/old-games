@@ -57,6 +57,20 @@ public interface Renderer {
                 material, castsShadow);
     }
 
+    /**
+     * Параллелепипед с наклоном вокруг X ({@code pitchX}) и Z ({@code rollZ}):
+     * так покачивается столешница над полем, когда мяч бьёт в её сектор.
+     * Платформы без наклона рисуют его ровно.
+     */
+    default void drawBox(float cx, float cy, float cz,
+                         float halfX, float halfY, float halfZ,
+                         float red, float green, float blue, float emissive,
+                         Material material, boolean castsShadow,
+                         float rollZ, float pitchX) {
+        drawBox(cx, cy, cz, halfX, halfY, halfZ, red, green, blue, emissive,
+                material, castsShadow, rollZ);
+    }
+
     void drawSphere(float cx, float cy, float cz, float radius,
                     float red, float green, float blue, float emissive);
 
@@ -65,6 +79,17 @@ public interface Renderer {
                             float red, float green, float blue, float emissive,
                             Material material) {
         drawSphere(cx, cy, cz, radius, red, green, blue, emissive);
+    }
+
+    /**
+     * Сфера с материалом и флагом теней. {@code castsShadow=false} — объект не
+     * попадает в карты теней: огненный мяч сам источник света, и его ядро не
+     * должно заслонять свой же свет.
+     */
+    default void drawSphere(float cx, float cy, float cz, float radius,
+                            float red, float green, float blue, float emissive,
+                            Material material, boolean castsShadow) {
+        drawSphere(cx, cy, cz, radius, red, green, blue, emissive, material);
     }
 
     /** Цилиндр с осью Y, центр — {@code (cx, cy, cz)}. */

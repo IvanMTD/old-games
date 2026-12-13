@@ -1,5 +1,6 @@
 package ru.morgan.oldgames.core.game.pong;
 
+import java.lang.reflect.Proxy;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,7 @@ import ru.morgan.oldgames.core.input.InputState;
 import ru.morgan.oldgames.core.platform.Clock;
 import ru.morgan.oldgames.core.platform.SilentAudio;
 import ru.morgan.oldgames.core.progress.LevelRules;
+import ru.morgan.oldgames.core.render.Renderer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -133,6 +135,48 @@ class PongGameTest {
                 "мяч должен доходить до стола: " + lowest);
         assertEquals(PongArena.BALL_CENTER_Y, game.debugBallHeight(), 0.12f,
                 "к щиту мяч возвращается на высоту щита");
+    }
+
+    @Test
+    void tableBounceRocksTheBoardInTheBallSector() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        start(game, game.levelConfig(1L, 4), clock);
+        float face = -PongArena.PADDLE_X + PongArena.PADDLE_HALF_THICKNESS
+                + PongArena.BALL_RADIUS;
+        game.debugBeginRally(face, 0f, 12f, 0f);
+        game.debugPlaceAi(0f);
+        Renderer renderer = silentRenderer();
+
+        boolean rocked = false;
+        for (int tick = 0; tick < 180 && game.debugVelocityX() > 0f; tick++) {
+            game.update(STEP, InputState.IDLE);
+            clock.now += STEP;
+            game.render(renderer, 1d);
+            if (Math.abs(game.debugTableTiltRoll()) > 1e-3f
+                    || Math.abs(game.debugTableTiltPitch()) > 1e-3f) {
+                rocked = true;
+            }
+        }
+        assertTrue(rocked, "отскок мяча от столешницы должен наклонять доску");
+    }
+
+    /** Заглушка сцены: рендер вызывается ради анимации доски, рисовать нечего. */
+    private static Renderer silentRenderer() {
+        return (Renderer) Proxy.newProxyInstance(Renderer.class.getClassLoader(),
+                new Class<?>[]{Renderer.class}, (proxy, method, args) -> {
+                    Class<?> type = method.getReturnType();
+                    if (type == boolean.class) {
+                        return false;
+                    }
+                    if (type == int.class) {
+                        return 0;
+                    }
+                    if (type == float.class) {
+                        return 0f;
+                    }
+                    return null;
+                });
     }
 
     @Test
