@@ -50,6 +50,39 @@ class HallTest {
     }
 
     @Test
+    void candlesOfOneStandShareOneShadowMap() {
+        Hall hall = new Hall();
+
+        for (int index = 0; index < Hall.POINT_LIGHT_COUNT; index++) {
+            assertEquals(index / 3, hall.lighting().pointShadowGroup(index),
+                    "свечи одного канделябра делят карту теней: " + index);
+        }
+        assertEquals(-1, hall.lighting().pointShadowGroup(Hall.POINT_LIGHT_COUNT),
+                "зал не занимает индекс огненного мяча");
+    }
+
+    @Test
+    void tableRocksIntoTheHitSectorAndSettlesBack() {
+        Hall hall = new Hall();
+        RecordingRenderer renderer = new RecordingRenderer();
+        hall.draw(renderer, 0d);
+
+        // Удар в правый передний сектор: доска уходит вниз справа и спереди.
+        hall.tableHit(6f, 3f, 1f);
+        hall.draw(renderer, 1d / 60d);
+        assertTrue(hall.tableTiltRoll() < 0f,
+                "удар в правый сектор опускает сторону X>0: " + hall.tableTiltRoll());
+        assertTrue(hall.tableTiltPitch() > 0f,
+                "удар в передний сектор опускает сторону Z>0: " + hall.tableTiltPitch());
+
+        for (int frame = 2; frame < 200; frame++) {
+            hall.draw(renderer, frame / 60d);
+        }
+        assertEquals(0f, hall.tableTiltRoll(), 1e-3f, "доска возвращается ровно");
+        assertEquals(0f, hall.tableTiltPitch(), 1e-3f, "доска возвращается ровно");
+    }
+
+    @Test
     void bannerLogoLiesOnTheClothInsteadOfFacingTheCamera() {
         Hall hall = new Hall();
         RecordingRenderer renderer = new RecordingRenderer();

@@ -29,9 +29,39 @@ public final class Lighting {
     private boolean sunEnabled = true;
     private boolean environmentEnabled = true;
     private final PointLight[] points = new PointLight[MAX_POINT_LIGHTS];
+    /**
+     * Группа карты теней: источники одной группы делят одну карту. Свечи
+     * одного канделябра стоят рядом (в пределах 0,4 мировой единицы), поэтому
+     * их тени считает одна карта с общей точкой обзора. {@code -1} — источник
+     * точечную карту не строит.
+     */
+    private final int[] shadowGroups = new int[MAX_POINT_LIGHTS];
 
     /** Точечный источник: позиция, цвет и радиус затухания. */
     public record PointLight(Vector3f position, Vector3f color, float radius) {
+    }
+
+    public Lighting() {
+        java.util.Arrays.fill(shadowGroups, -1);
+    }
+
+    /** Группа точечной карты теней: {@code -1} — источник не отбрасывает теней. */
+    public int pointShadowGroup(int index) {
+        checkIndex(index);
+        return shadowGroups[index];
+    }
+
+    public Lighting setPointShadowGroup(int index, int group) {
+        checkIndex(index);
+        shadowGroups[index] = group;
+        return this;
+    }
+
+    private static void checkIndex(int index) {
+        if (index < 0 || index >= MAX_POINT_LIGHTS) {
+            throw new IllegalArgumentException("index должен быть в диапазоне 0.."
+                    + (MAX_POINT_LIGHTS - 1));
+        }
     }
 
     public Vector3f sunDirection() {
@@ -94,6 +124,7 @@ public final class Lighting {
     public void clearPointLights() {
         for (int i = 0; i < points.length; i++) {
             points[i] = null;
+            shadowGroups[i] = -1;
         }
     }
 }

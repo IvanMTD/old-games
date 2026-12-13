@@ -5,6 +5,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.FloatBuffer;
+import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -51,6 +52,17 @@ public final class GlRenderer implements Renderer, UiRenderer {
     private static final int MAX_UI_VERTICES = 65_536;
     private static final int MAX_SPRITE_QUADS = 4096;
     private static final int SHADOW_SIZE = 2048;
+    /** Пять точечных карт теней: четыре канделябра и огненный мяч. */
+    private static final int POINT_SHADOW_SLOTS = 5;
+    private static final int POINT_SHADOW_FACES = 6;
+    /**
+     * Грань кубической карты — 256², атлас 2048² раскладывается на 8×8 граней,
+     * поэтому 30 граней пяти источников умещаются в одну карту глубины.
+     */
+    private static final int POINT_SHADOW_SIZE = 256;
+    private static final int POINT_SHADOW_COLUMNS = SHADOW_SIZE / POINT_SHADOW_SIZE;
+    private static final float POINT_SHADOW_NEAR = 0.5f;
+    private static final float POINT_SHADOW_FAR = 70f;
     /**
      * Рельеф height-карт в мировых единицах: насколько поверхность выступает
      * над геометрией. Числа взяты из масштаба мира (1 единица = 0,30 м), а не
@@ -164,10 +176,16 @@ public final class GlRenderer implements Renderer, UiRenderer {
             uniform vec3 uPointPos[16];
             uniform vec3 uPointColor[16];
             uniform float uPointRadius[16];
+            uniform sampler2D uPointShadowMap;
+            uniform mat4 uPointShadowFaceVP[6];
+            uniform int uPointShadowSlot[16];
+            uniform float uPointShadowTexel;
 
             out vec4 outColor;
 
             const float PI = 3.14159265;
+            /** Атлас точечных теней: 8×8 граней по 256² пикселя. */
+            const float POINT_SHADOW_ATLAS = 8.0;
 
             const int PARALLAX_STEPS = 6;
             const int PARALLAX_REFINE = 3;
@@ -450,6 +468,65 @@ public final class GlRenderer implements Renderer, UiRenderer {
                         / (value * (2.43 * value + 0.59) + 0.14), 0.0, 1.0);
             }
 
+            /**
+             * Видимость точки в карте теней точечного источника. Карта — куб из
+             * шести граней: грань выбирается по главной оси направления от огня,
+             * а глубина сравнивается с той же перспективой 90°, что строила грань.
+             * Смещение по нормали убирает самозатенение поверхности.
+             */
+            float pointShadowAt(int slot, vec3 world, vec3 normal, vec3 lightPos) {
+                vec3 offset = world + normal * 0.10 - lightPos;
+                vec3 axis = abs(offset);
+                int face;
+                if (axis.x >= axis.y && axis.x >= axis.z) {
+                    face = offset.x > 0.0 ? 0 : 1;
+                } else if (axis.y >= axis.z) {
+                    face = offset.y > 0.0 ? 2 : 3;
+                } else {
+                    face = offset.z > 0.0 ? 4 : 5;
+                }
+                // Матрица грани выбирается цепочкой if: индекс массива матриц
+                // не обязан быть константным, но так шейдер собирается на всех
+                // драйверах GL 3.3 одинаково.
+                mat4 faceVp = uPointShadowFaceVP[0];
+                if (face == 1) {
+                    faceVp = uPointShadowFaceVP[1];
+                } else if (face == 2) {
+                    faceVp = uPointShadowFaceVP[2];
+                } else if (face == 3) {
+                    faceVp = uPointShadowFaceVP[3];
+                } else if (face == 4) {
+                    faceVp = uPointShadowFaceVP[4];
+                } else if (face == 5) {
+                    faceVp = uPointShadowFaceVP[5];
+                }
+                vec4 clip = faceVp * vec4(offset, 1.0);
+                vec3 proj = clip.xyz / clip.w;
+                if (proj.z > 1.0 || proj.z < -1.0
+                        || abs(proj.x) > 1.0 || abs(proj.y) > 1.0) {
+                    return 1.0;
+                }
+                int tile = slot * 6 + face;
+                vec2 tileOrigin = vec2(float(tile % 8), float(tile / 8))
+                        / POINT_SHADOW_ATLAS;
+                float tileStep = 1.0 / POINT_SHADOW_ATLAS;
+                vec2 uv = tileOrigin + (proj.xy * 0.5 + 0.5) * tileStep;
+                float depth = proj.z * 0.5 + 0.5;
+                // Смещение в единицах глубины: у перспективной карты на дальнем
+                // конце луча один пиксель глубины — это уже пара метров, поэтому
+                // запас мал. Самозатенение снимает сдвиг по нормали выше.
+                float bias = 0.0012;
+                float lit = 0.0;
+                for (int x = -1; x <= 1; x++) {
+                    for (int y = -1; y <= 1; y++) {
+                        float stored = texture(uPointShadowMap,
+                                uv + vec2(x, y) * uPointShadowTexel).r;
+                        lit += depth - bias > stored ? 0.0 : 1.0;
+                    }
+                }
+                return lit / 9.0;
+            }
+
             void main() {
                 vec3 baseNormal = normalize(vNormal);
                 vec3 viewDir = normalize(uCameraPos - vWorld);
@@ -529,6 +606,10 @@ public final class GlRenderer implements Renderer, UiRenderer {
                     float attenuation = clamp(
                             1.0 - distance / max(uPointRadius[i], 0.001), 0.0, 1.0);
                     attenuation *= attenuation;
+                    if (uPointShadowSlot[i] >= 0) {
+                        attenuation *= pointShadowAt(uPointShadowSlot[i],
+                                vWorld, normal, uPointPos[i]);
+                    }
                     color += brdf(normal, viewDir, direction, albedo, rough,
                             metallic, f0) * uPointColor[i] * attenuation;
                 }
@@ -720,6 +801,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
     private final Mesh disc;
     private final int shadowFbo;
     private final int shadowTexture;
+    private final int pointShadowFbo;
+    private final int pointShadowTexture;
 
     private final int spriteVao;
     private final int spriteVbo;
@@ -759,6 +842,19 @@ public final class GlRenderer implements Renderer, UiRenderer {
     private final Vector3f billboardRight = new Vector3f();
     private final Vector3f billboardUp = new Vector3f();
 
+    /** Кубические карты точечных источников: грани, матрицы граней и плитки атласа. */
+    private final Matrix4f pointShadowProjection = new Matrix4f();
+    private final Matrix4f[] pointShadowFaceView = new Matrix4f[POINT_SHADOW_FACES];
+    private final Matrix4f[] pointShadowFaceVp = new Matrix4f[POINT_SHADOW_FACES];
+    private final Matrix4f[] pointShadowVp =
+            new Matrix4f[POINT_SHADOW_SLOTS * POINT_SHADOW_FACES];
+    private final int[] pointShadowSlotOfLight = new int[Lighting.MAX_POINT_LIGHTS];
+    private final Vector3f[] pointShadowOrigins = new Vector3f[POINT_SHADOW_SLOTS];
+    private final IntBuffer pointShadowSlotBuffer =
+            BufferUtils.createIntBuffer(Lighting.MAX_POINT_LIGHTS);
+    private final int[] pointShadowFaceVpLocations = new int[POINT_SHADOW_FACES];
+    private int pointShadowSlotCount;
+
     private Lighting lighting = new Lighting();
     private int width = 1;
     private int height = 1;
@@ -788,9 +884,15 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 "uBrickRoughMap", "uBrickHeightMap", "uDamageMap",
                 "uEnvMap", "uShadowMap", "uShadowTexel", "uSunDir",
                 "uSunColor", "uAmbient", "uCameraPos", "uFogColor", "uFogDensity",
-                "uPointPos", "uPointColor", "uPointRadius", "uSkinned", "uBones[0]");
+                "uPointPos", "uPointColor", "uPointRadius", "uSkinned", "uBones[0]",
+                "uPointShadowMap", "uPointShadowFaceVP[0]",
+                "uPointShadowSlot[0]", "uPointShadowTexel");
         cacheUniforms(programDepth, uniformsDepth, "uLightVP", "uModel",
                 "uSkinned", "uBones[0]");
+        for (int face = 0; face < POINT_SHADOW_FACES; face++) {
+            pointShadowFaceVpLocations[face] = GL20.glGetUniformLocation(
+                    program3d, "uPointShadowFaceVP[" + face + "]");
+        }
         cacheUniforms(programSprite, uniformsSprite, "uProj", "uView", "uSprite");
         cacheUniforms(programUi, uniformsUi, "uProj", "uTexture");
 
@@ -824,6 +926,65 @@ public final class GlRenderer implements Renderer, UiRenderer {
         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
         if (status != GL30.GL_FRAMEBUFFER_COMPLETE) {
             throw new IllegalStateException("Не удалось создать карту теней: " + status);
+        }
+
+        // Кубические карты точечных источников: шесть граней на источник в
+        // одном атласе глубины. Ориентации граней — стандартные для cubemap,
+        // поэтому грань выбирается по главной оси, а матрица грани проверяет
+        // глубину: точки позади огня в неё не попадают и остаются освещёнными.
+        int[][] faceDirections = {
+                {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
+        };
+        int[][] faceUps = {
+                {0, -1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}, {0, -1, 0}, {0, -1, 0}
+        };
+        for (int face = 0; face < POINT_SHADOW_FACES; face++) {
+            pointShadowFaceView[face] = new Matrix4f().lookAt(0f, 0f, 0f,
+                    faceDirections[face][0], faceDirections[face][1],
+                    faceDirections[face][2],
+                    faceUps[face][0], faceUps[face][1], faceUps[face][2]);
+            pointShadowFaceVp[face] = new Matrix4f();
+        }
+        pointShadowProjection.identity().perspective(
+                (float) Math.toRadians(90d), 1f, POINT_SHADOW_NEAR, POINT_SHADOW_FAR);
+        for (int face = 0; face < POINT_SHADOW_FACES; face++) {
+            pointShadowFaceVp[face].identity().set(pointShadowProjection)
+                    .mul(pointShadowFaceView[face]);
+        }
+        for (int slot = 0; slot < POINT_SHADOW_SLOTS; slot++) {
+            pointShadowOrigins[slot] = new Vector3f();
+        }
+        for (int index = 0; index < POINT_SHADOW_SLOTS * POINT_SHADOW_FACES; index++) {
+            pointShadowVp[index] = new Matrix4f();
+        }
+        java.util.Arrays.fill(pointShadowSlotOfLight, -1);
+
+        this.pointShadowTexture = GL11.glGenTextures();
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, pointShadowTexture);
+        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL14.GL_DEPTH_COMPONENT24,
+                SHADOW_SIZE, SHADOW_SIZE, 0, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT,
+                (ByteBuffer) null);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER,
+                GL11.GL_NEAREST);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER,
+                GL11.GL_NEAREST);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S,
+                GL12.GL_CLAMP_TO_EDGE);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T,
+                GL12.GL_CLAMP_TO_EDGE);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+
+        this.pointShadowFbo = GL30.glGenFramebuffers();
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, pointShadowFbo);
+        GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT,
+                GL11.GL_TEXTURE_2D, pointShadowTexture, 0);
+        GL11.glDrawBuffer(GL11.GL_NONE);
+        GL11.glReadBuffer(GL11.GL_NONE);
+        int pointStatus = GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER);
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
+        if (pointStatus != GL30.GL_FRAMEBUFFER_COMPLETE) {
+            throw new IllegalStateException(
+                    "Не удалось создать карты теней огней: " + pointStatus);
         }
 
         this.spriteVao = GL30.glGenVertexArrays();
@@ -947,6 +1108,19 @@ public final class GlRenderer implements Renderer, UiRenderer {
     }
 
     @Override
+    public void drawBox(float cx, float cy, float cz,
+                        float halfX, float halfY, float halfZ,
+                        float red, float green, float blue, float emissive,
+                        Material material, boolean castsShadow,
+                        float rollZ, float pitchX) {
+        // Наклон столешницы: тангаж вокруг X, затем крен вокруг Z — тот же
+        // порядок, в каком сцена поворачивает центры её частей.
+        model.identity().translate(cx, cy, cz).rotateX(pitchX).rotateZ(rollZ)
+                .scale(halfX, halfY, halfZ);
+        addCommand(MeshKind.CUBE, red, green, blue, emissive, material, castsShadow);
+    }
+
+    @Override
     public void drawSphere(float cx, float cy, float cz, float radius,
                            float red, float green, float blue, float emissive) {
         drawSphere(cx, cy, cz, radius, red, green, blue, emissive, Material.NONE);
@@ -956,8 +1130,15 @@ public final class GlRenderer implements Renderer, UiRenderer {
     public void drawSphere(float cx, float cy, float cz, float radius,
                            float red, float green, float blue, float emissive,
                            Material material) {
+        drawSphere(cx, cy, cz, radius, red, green, blue, emissive, material, true);
+    }
+
+    @Override
+    public void drawSphere(float cx, float cy, float cz, float radius,
+                           float red, float green, float blue, float emissive,
+                           Material material, boolean castsShadow) {
         model.identity().translate(cx, cy, cz).scale(radius, radius, radius);
-        addCommand(MeshKind.SPHERE, red, green, blue, emissive, material, true);
+        addCommand(MeshKind.SPHERE, red, green, blue, emissive, material, castsShadow);
     }
 
     @Override
@@ -1199,6 +1380,7 @@ public final class GlRenderer implements Renderer, UiRenderer {
         if (lighting.sunEnabled()) {
             renderShadowMap();
         }
+        renderPointShadowMaps();
         renderOpaque();
         renderSprites();
     }
@@ -1219,7 +1401,90 @@ public final class GlRenderer implements Renderer, UiRenderer {
 
     private void renderShadowMap() {
         prepareShadowMatrices();
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, shadowFbo);
+        beginDepthPass(shadowFbo, 1.6f, 4f);
+        GL20.glUseProgram(programDepth);
+        drawDepthCasters(lightVp, false);
+        endDepthPass();
+    }
+
+    /**
+     * Карты теней точечных источников: у каждого кубическая карта из шести
+     * граней в общем атласе глубины. Слоты раздаются группам в порядке
+     * появления — свечи одного канделябра делят слот, огненный мяч получает
+     * свой. Освещение в шейдере для каждого огня умножается на видимость из
+     * его грани, поэтому тени от свечей и мяча складываются.
+     */
+    private void renderPointShadowMaps() {
+        pointShadowSlotCount = 0;
+        java.util.Arrays.fill(pointShadowSlotOfLight, -1);
+        int[] groupIds = new int[POINT_SHADOW_SLOTS];
+        int[] groupSlots = new int[POINT_SHADOW_SLOTS];
+        for (int lightIndex = 0; lightIndex < Lighting.MAX_POINT_LIGHTS; lightIndex++) {
+            Lighting.PointLight light = lighting.pointLight(lightIndex);
+            int group = lighting.pointShadowGroup(lightIndex);
+            if (light == null || group < 0) {
+                continue;
+            }
+            Vector3f color = light.color();
+            if (color.x + color.y + color.z < 0.01f) {
+                continue;
+            }
+            int slot = -1;
+            for (int known = 0; known < pointShadowSlotCount; known++) {
+                if (groupIds[known] == group) {
+                    slot = groupSlots[known];
+                    break;
+                }
+            }
+            if (slot < 0) {
+                if (pointShadowSlotCount >= POINT_SHADOW_SLOTS) {
+                    continue;
+                }
+                slot = pointShadowSlotCount++;
+                groupIds[slot] = group;
+                groupSlots[slot] = slot;
+                // Для группы из нескольких свечей карта строится из первой:
+                // разброс внутри канделябра меньше шага текселя.
+                pointShadowOrigins[slot].set(light.position());
+            }
+            pointShadowSlotOfLight[lightIndex] = slot;
+        }
+        if (pointShadowSlotCount == 0) {
+            return;
+        }
+        for (int slot = 0; slot < pointShadowSlotCount; slot++) {
+            Vector3f origin = pointShadowOrigins[slot];
+            for (int face = 0; face < POINT_SHADOW_FACES; face++) {
+                int index = slot * POINT_SHADOW_FACES + face;
+                // Камера грани смотрит из начала координат, поэтому мир
+                // сдвигается на -origin: свет попадает в ноль.
+                pointShadowVp[index].identity().set(pointShadowProjection)
+                        .mul(pointShadowFaceView[face])
+                        .translate(-origin.x, -origin.y, -origin.z);
+            }
+        }
+        beginDepthPass(pointShadowFbo, 0f, 2f);
+        GL20.glUseProgram(programDepth);
+        for (int slot = 0; slot < pointShadowSlotCount; slot++) {
+            for (int face = 0; face < POINT_SHADOW_FACES; face++) {
+                int index = slot * POINT_SHADOW_FACES + face;
+                int column = index % POINT_SHADOW_COLUMNS;
+                int row = index / POINT_SHADOW_COLUMNS;
+                GL11.glViewport(column * POINT_SHADOW_SIZE,
+                        row * POINT_SHADOW_SIZE, POINT_SHADOW_SIZE, POINT_SHADOW_SIZE);
+                drawDepthCasters(pointShadowVp[index], true);
+            }
+        }
+        endDepthPass();
+    }
+
+    /**
+     * Общая настройка прохода глубины: буфер, глубина и polygon offset.
+     * Для граней куба offset минимален: на 256² наклонный пол даёт большой
+     * перекос глубины, и смещение «от себя» стирало бы тени у стен.
+     */
+    private void beginDepthPass(int framebuffer, float offsetFactor, float offsetUnits) {
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
         GL11.glViewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
         GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
         GL11.glEnable(GL11.GL_DEPTH_TEST);
@@ -1227,14 +1492,31 @@ public final class GlRenderer implements Renderer, UiRenderer {
         GL11.glDepthMask(true);
         GL11.glDisable(GL11.GL_BLEND);
         GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
-        GL11.glPolygonOffset(1.6f, 4f);
-        GL20.glUseProgram(programDepth);
-        uploadMatrix(uniformsDepth.get("uLightVP"), lightVp);
+        GL11.glPolygonOffset(offsetFactor, offsetUnits);
+    }
+
+    private void endDepthPass() {
+        GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
+        GL11.glViewport(0, 0, width, height);
+        GL11.glDepthFunc(GL11.GL_LEQUAL);
+    }
+
+    /**
+     * Все теневые объекты сцены в карту глубины. {@code cull} включает отсечение
+     * примитивов по пирамиде грани: кубических проходов много, и большинство
+     * примитивов видно только с двух-трёх граней из шести.
+     */
+    private void drawDepthCasters(Matrix4f shadowVp, boolean cull) {
+        uploadMatrix(uniformsDepth.get("uLightVP"), shadowVp);
         GL20.glUniform1f(uniformsDepth.get("uSkinned"), 0f);
         int modelLocation = uniformsDepth.get("uModel");
         for (int i = 0; i < commandCount; i++) {
             DrawCommand command = commands.get(i);
             if (!command.castsShadow) {
+                continue;
+            }
+            if (cull && !commandInFrustum(command, shadowVp)) {
                 continue;
             }
             uploadMatrix(modelLocation, command.model);
@@ -1275,10 +1557,58 @@ public final class GlRenderer implements Renderer, UiRenderer {
             }
             GL20.glUniform1f(uniformsDepth.get("uSkinned"), 0f);
         }
-        GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
-        GL11.glViewport(0, 0, width, height);
-        GL11.glDepthFunc(GL11.GL_LEQUAL);
+    }
+
+    /**
+     * Виден ли примитив в пирамиде грани. Центр — из матрицы модели, радиус —
+     * по её масштабам (куб меша занимает [-1, 1]).
+     */
+    private static boolean commandInFrustum(DrawCommand command, Matrix4f vp) {
+        Matrix4f m = command.model;
+        float cx = m.m30();
+        float cy = m.m31();
+        float cz = m.m32();
+        float radius = (float) Math.sqrt(
+                m.m00() * m.m00() + m.m10() * m.m10() + m.m20() * m.m20()
+                        + m.m01() * m.m01() + m.m11() * m.m11() + m.m21() * m.m21()
+                        + m.m02() * m.m02() + m.m12() * m.m12() + m.m22() * m.m22());
+        return planeVisible(m.m00() + m.m03(), m.m10() + m.m13(),
+                m.m20() + m.m23(), m.m30() + m.m33(), cx, cy, cz, radius)
+                && planeVisible(m.m03() - m.m00(), m.m13() - m.m10(),
+                m.m23() - m.m20(), m.m33() - m.m30(), cx, cy, cz, radius)
+                && planeVisible(m.m01() + m.m03(), m.m11() + m.m13(),
+                m.m21() + m.m23(), m.m31() + m.m33(), cx, cy, cz, radius)
+                && planeVisible(m.m03() - m.m01(), m.m13() - m.m11(),
+                m.m23() - m.m21(), m.m33() - m.m31(), cx, cy, cz, radius)
+                && planeVisible(m.m02() + m.m03(), m.m12() + m.m13(),
+                m.m22() + m.m23(), m.m32() + m.m33(), cx, cy, cz, radius)
+                && planeVisible(m.m03() - m.m02(), m.m13() - m.m12(),
+                m.m23() - m.m22(), m.m33() - m.m32(), cx, cy, cz, radius);
+    }
+
+    private static boolean planeVisible(float a, float b, float c, float d,
+                                        float cx, float cy, float cz, float radius) {
+        float length = (float) Math.sqrt(a * a + b * b + c * c);
+        if (length < 1e-6f) {
+            return true;
+        }
+        return a * cx + b * cy + c * cz + d >= -radius * length;
+    }
+
+    /** Матрицы граней и плитки атласа для шейдера: одни на все точечные огни. */
+    private void uploadPointShadowUniforms() {
+        // По одной матрице на грань через uploadMatrix: JOML пишет матрицу в
+        // буфер абсолютными позициями и не двигает position, поэтому flip()
+        // обнулил бы остаток и загрузка массива молча пропала бы.
+        for (int face = 0; face < POINT_SHADOW_FACES; face++) {
+            uploadMatrix(pointShadowFaceVpLocations[face], pointShadowFaceVp[face]);
+        }
+
+        pointShadowSlotBuffer.clear();
+        pointShadowSlotBuffer.put(pointShadowSlotOfLight);
+        pointShadowSlotBuffer.flip();
+        GL20.glUniform1iv(uniforms3d.get("uPointShadowSlot[0]"),
+                pointShadowSlotBuffer);
     }
 
     private void renderOpaque() {
@@ -1369,6 +1699,13 @@ public final class GlRenderer implements Renderer, UiRenderer {
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, shadowTexture);
         GL13.glActiveTexture(GL13.GL_TEXTURE5);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, textures.envMap());
+        // Атлас кубических карт теней: один сэмплер на все точечные огни.
+        GL20.glUniform1i(uniforms3d.get("uPointShadowMap"), 12);
+        GL13.glActiveTexture(GL13.GL_TEXTURE12);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, pointShadowTexture);
+        GL20.glUniform1f(uniforms3d.get("uPointShadowTexel"),
+                1f / SHADOW_SIZE);
+        uploadPointShadowUniforms();
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
 
         for (int i = 0; i < commandCount; i++) {
@@ -1947,6 +2284,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
         textures.close();
         GL30.glDeleteFramebuffers(shadowFbo);
         GL11.glDeleteTextures(shadowTexture);
+        GL30.glDeleteFramebuffers(pointShadowFbo);
+        GL11.glDeleteTextures(pointShadowTexture);
         GL30.glDeleteVertexArrays(spriteVao);
         GL15.glDeleteBuffers(spriteVbo);
         GL30.glDeleteVertexArrays(uiVao);

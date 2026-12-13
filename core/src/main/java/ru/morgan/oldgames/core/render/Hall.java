@@ -55,6 +55,16 @@ public final class Hall {
     /** Свет одной свечи: слабее огненного мяча, но достаёт до стен и знамён. */
     private static final float CANDLE_LIGHT_SCALE = 0.52f;
     private static final float CANDLE_LIGHT_RADIUS = 24f;
+    /**
+     * Наклон столешницы от удара мяча: стол «висит в воздухе», поэтому удар
+     * в один из четырёх секторов легко наклоняет доску в эту сторону, а
+     * пружина возвращает её обратно. Жёсткость и затухание дают заметный
+     * кивок примерно за 0,2 с и полный возврат за 0,6–0,8 с.
+     */
+    private static final float ROCK_STIFFNESS = 90f;
+    private static final float ROCK_DAMPING = 8f;
+    private static final float ROCK_IMPULSE = 0.42f;
+    private static final float ROCK_MAX_TILT = 0.03f;
     private static final float[] WAX = {0.93f, 0.89f, 0.76f};
     /** Цвет запасной стойки из примитивов (когда модели нет в поставке). */
     private static final float[] BRASS = {0.76f, 0.55f, 0.23f};
@@ -93,6 +103,13 @@ public final class Hall {
     private final Lighting lighting = new Lighting();
     private final Lighting.PointLight[] candles =
             new Lighting.PointLight[POINT_LIGHT_COUNT];
+    /** Наклон столешницы: угол вокруг Z (крен) и вокруг X (тангаж). */
+    private float rockRoll;
+    private float rockRollVelocity;
+    private float rockPitch;
+    private float rockPitchVelocity;
+    private double rockTime;
+    private boolean rockTimeSet;
 
     public Hall() {
         for (int index = 0; index < candles.length; index++) {
@@ -105,6 +122,10 @@ public final class Hall {
                             CANDELABRA_POSITIONS[stand][2]),
                     new Vector3f(CANDLE_COLOR), CANDLE_LIGHT_RADIUS);
             lighting.setPointLight(index, candles[index]);
+            // Все свечи одного канделябра стоят рядом и делят одну карту теней:
+            // отдельные карты на каждую свечу дали бы те же тени с точностью
+            // до четырёх десятых мировой единицы.
+            lighting.setPointShadowGroup(index, stand);
         }
         // Окон больше нет: единственные источники — свечи и огненный мяч.
         // Небольшой ambient оставляет силуэты, но не спорит с огнём.
@@ -160,6 +181,7 @@ public final class Hall {
      */
     public void draw(Renderer renderer, double timeSeconds) {
         renderer.setCamera(camera);
+        updateTableRock(timeSeconds);
         updateCandleLights(timeSeconds);
         renderer.setLighting(lighting);
 
@@ -169,6 +191,52 @@ public final class Hall {
         drawTable(renderer);
         drawThrone(renderer);
         drawAtmosphere(renderer, timeSeconds);
+    }
+
+    /**
+     * Удар мяча по столешнице. Доска делится на четыре сектора: за краем
+     * сектора стоит знак координаты, и доска наклоняется вниз именно в этот
+     * сектор, а пружина возвращает её ровно. {@code strength} — сила удара
+     * (0..1,5): вертикальная скорость мяча в момент отскока.
+     */
+    public void tableHit(float x, float z, float strength) {
+        if (Math.abs(x) > 10.6f || Math.abs(z) > 6.6f) {
+            // Мимо доски: за краем столешницы качать нечего.
+            return;
+        }
+        float power = Math.max(0f, Math.min(1.5f, strength));
+        // Знаки выведены из поворота: roll<0 опускает сторону x>0, pitch>0 —
+        // сторону z>0. Сектор задаёт сторону, куда «проваливается» доска.
+        float sectorX = x >= 0f ? 1f : -1f;
+        float sectorZ = z >= 0f ? 1f : -1f;
+        rockRollVelocity -= sectorX * ROCK_IMPULSE * power;
+        rockPitchVelocity += sectorZ * ROCK_IMPULSE * power;
+    }
+
+    /** Наклон доски в покое — ровно ноль; ступень — только на первом кадре. */
+    private void updateTableRock(double timeSeconds) {
+        double elapsed = rockTimeSet ? timeSeconds - rockTime : 0d;
+        rockTime = timeSeconds;
+        rockTimeSet = true;
+        float step = (float) Math.max(0d, Math.min(0.1d, elapsed));
+        rockRollVelocity += (-ROCK_STIFFNESS * rockRoll
+                - ROCK_DAMPING * rockRollVelocity) * step;
+        rockRoll += rockRollVelocity * step;
+        rockPitchVelocity += (-ROCK_STIFFNESS * rockPitch
+                - ROCK_DAMPING * rockPitchVelocity) * step;
+        rockPitch += rockPitchVelocity * step;
+        rockRoll = Math.max(-ROCK_MAX_TILT, Math.min(ROCK_MAX_TILT, rockRoll));
+        rockPitch = Math.max(-ROCK_MAX_TILT, Math.min(ROCK_MAX_TILT, rockPitch));
+    }
+
+    /** Крен доски в радианах: отрицательный — сторона X>0 опущена. */
+    public float tableTiltRoll() {
+        return rockRoll;
+    }
+
+    /** Тангаж доски в радианах: положительный — сторона Z>0 опущена. */
+    public float tableTiltPitch() {
+        return rockPitch;
     }
 
     private void drawArchitecture(Renderer renderer) {
@@ -379,23 +447,45 @@ public final class Hall {
                     0.27f, 0.17f, 0.09f, 0f, Material.WOOD_DARK, true);
         }
 
-        // Столешница и игровое поле.
-        renderer.drawBox(0f, -0.24f, 0f, 10.9f, 0.17f, 6.9f,
-                0.56f, 0.33f, 0.16f, 0f, Material.WOOD, true);
-        renderer.drawBox(0f, -0.48f, 0f, 10.45f, 0.22f, 6.45f,
-                0.40f, 0.24f, 0.12f, 0f, Material.WOOD_DARK, true);
-        renderer.drawBox(0f, 0.0f, 0f, 10.6f, 0.035f, 6.6f,
-                0.58f, 0.35f, 0.17f, 0f, Material.WOOD, true);
-        renderer.drawBox(0f, 0.055f, 6.36f, 10.45f, 0.045f, 0.09f,
-                0.88f, 0.66f, 0.24f, 0f, Material.GOLD, true);
-        renderer.drawBox(0f, 0.055f, -6.36f, 10.45f, 0.045f, 0.09f,
-                0.88f, 0.66f, 0.24f, 0f, Material.GOLD, true);
-        renderer.drawBox(-10.55f, 0.055f, 0f, 0.09f, 0.045f, 6.45f,
-                0.88f, 0.66f, 0.24f, 0f, Material.GOLD, true);
-        renderer.drawBox(10.55f, 0.055f, 0f, 0.09f, 0.045f, 6.45f,
-                0.88f, 0.66f, 0.24f, 0f, Material.GOLD, true);
-        renderer.drawBox(0f, 0.052f, 0f, 10.3f, 0.018f, 0.035f,
-                0.88f, 0.66f, 0.24f, 0f, Material.GOLD, true);
+        // Столешница и игровое поле. Верх доски качается от ударов мяча
+        // вокруг оси стола, поэтому его части идут через drawTableBox.
+        drawTableBox(renderer, 0f, -0.24f, 0f, 10.9f, 0.17f, 6.9f,
+                0.56f, 0.33f, 0.16f, Material.WOOD);
+        drawTableBox(renderer, 0f, -0.48f, 0f, 10.45f, 0.22f, 6.45f,
+                0.40f, 0.24f, 0.12f, Material.WOOD_DARK);
+        drawTableBox(renderer, 0f, 0.0f, 0f, 10.6f, 0.035f, 6.6f,
+                0.58f, 0.35f, 0.17f, Material.WOOD);
+        drawTableBox(renderer, 0f, 0.055f, 6.36f, 10.45f, 0.045f, 0.09f,
+                0.88f, 0.66f, 0.24f, Material.GOLD);
+        drawTableBox(renderer, 0f, 0.055f, -6.36f, 10.45f, 0.045f, 0.09f,
+                0.88f, 0.66f, 0.24f, Material.GOLD);
+        drawTableBox(renderer, -10.55f, 0.055f, 0f, 0.09f, 0.045f, 6.45f,
+                0.88f, 0.66f, 0.24f, Material.GOLD);
+        drawTableBox(renderer, 10.55f, 0.055f, 0f, 0.09f, 0.045f, 6.45f,
+                0.88f, 0.66f, 0.24f, Material.GOLD);
+        drawTableBox(renderer, 0f, 0.052f, 0f, 10.3f, 0.018f, 0.035f,
+                0.88f, 0.66f, 0.24f, Material.GOLD);
+    }
+
+    /**
+     * Часть столешницы, которая качается вместе с доской. Центр поворачивается
+     * вокруг оси стола (0, 0, 0): сначала крен вокруг Z, затем тангаж вокруг X,
+     * в том же порядке, в каком их применяет рендерер.
+     */
+    private void drawTableBox(Renderer renderer, float cx, float cy, float cz,
+                              float halfX, float halfY, float halfZ,
+                              float red, float green, float blue,
+                              Material material) {
+        float cosRoll = (float) Math.cos(rockRoll);
+        float sinRoll = (float) Math.sin(rockRoll);
+        float x = cx * cosRoll - cy * sinRoll;
+        float y = cx * sinRoll + cy * cosRoll;
+        float cosPitch = (float) Math.cos(rockPitch);
+        float sinPitch = (float) Math.sin(rockPitch);
+        float tiltedY = y * cosPitch - cz * sinPitch;
+        float tiltedZ = y * sinPitch + cz * cosPitch;
+        renderer.drawBox(x, tiltedY, tiltedZ, halfX, halfY, halfZ,
+                red, green, blue, 0f, material, true, rockRoll, rockPitch);
     }
 
     private void drawThrone(Renderer renderer) {

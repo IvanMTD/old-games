@@ -496,8 +496,15 @@ public final class PongGame implements Game {
         float next = ballHeight + velocityHeight * dt - 0.5f * gravity * dt * dt;
         velocityHeight -= gravity * dt;
         if (next <= PongArena.BALL_GROUND_Y) {
+            float impact = -velocityHeight;
             next = 2f * PongArena.BALL_GROUND_Y - next;
             velocityHeight = Math.abs(velocityHeight);
+            if (impact > 0.2f) {
+                // Отскок от столешницы: доска легко качается в секторе мяча.
+                // Сила удара — по вертикальной скорости, без влияния на физику.
+                scene.onTableHit(ballX, ballY,
+                        Math.min(1.5f, 0.35f + impact * 0.12f));
+            }
         }
         ballHeight = next;
     }
@@ -754,6 +761,14 @@ public final class PongGame implements Game {
 
     boolean debugBallBurning() {
         return ballBurning;
+    }
+
+    float debugTableTiltRoll() {
+        return scene.tableTiltRoll();
+    }
+
+    float debugTableTiltPitch() {
+        return scene.tableTiltPitch();
     }
 
     int debugBallHits() {
