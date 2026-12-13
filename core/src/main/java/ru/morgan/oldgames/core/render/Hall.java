@@ -11,10 +11,12 @@ import org.joml.Vector3f;
  * стол, красные знамёна с логотипом игры на дальней стене. Стены и стволы
  * колонн оштукатурены, но местами штукатурка обсыпалась и обнажила кирпичную
  * кладку: маску сколов смешивает платформа, поэтому повтор сколов не задан
- * геометрией. Окон нет: свет дают только свечи и огненный мяч, поэтому
- * «солнце» и отражения окружения выключены, а зал остаётся тёмным до тех пор,
- * пока огонь не поднесён близко. Текстуры и тени рисует платформа по подсказке
- * {@link Material}; ядро задаёт только форму и палитру.</p>
+ * геометрией. Окон нет: свет дают свечи и огненный мяч, поэтому «солнце» и
+ * отражения окружения выключены. В игре главный источник — огненный мяч: он
+ * один строит тени канделябров, колонн, стола и гномов, а свечи лишь чуть
+ * горят и теней не дают ({@link #candleFillLight(boolean)}). В меню мяча нет, поэтому
+ * там свечи светят в полную силу. Текстуры и тени рисует платформа по
+ * подсказке {@link Material}; ядро задаёт только форму и палитру.</p>
  */
 public final class Hall {
 
@@ -52,8 +54,13 @@ public final class Hall {
             WorldScale.units(WorldScale.FLAME_HEIGHT_METERS);
     private static final float FLAME_WIDTH_UNITS =
             WorldScale.units(WorldScale.FLAME_WIDTH_METERS);
-    /** Свет одной свечи: слабее огненного мяча, но достаёт до стен и знамён. */
+    /** Свет одной свечи в меню: там, кроме свечей, источника нет. */
     private static final float CANDLE_LIGHT_SCALE = 0.52f;
+    /**
+     * Свечи в игре лишь чуть горят: основной свет и тени даёт огненный мяч,
+     * поэтому вклад свечей снижен в шесть с половиной раз.
+     */
+    private static final float CANDLE_FILL_SCALE = 0.08f;
     private static final float CANDLE_LIGHT_RADIUS = 24f;
     /**
      * Наклон столешницы от удара мяча: стол «висит в воздухе», поэтому удар
@@ -103,6 +110,8 @@ public final class Hall {
     private final Lighting lighting = new Lighting();
     private final Lighting.PointLight[] candles =
             new Lighting.PointLight[POINT_LIGHT_COUNT];
+    /** Яркость свечей: полная в меню, слабая в игре под светом мяча. */
+    private float candleLightScale = CANDLE_LIGHT_SCALE;
     /** Наклон столешницы: угол вокруг Z (крен) и вокруг X (тангаж). */
     private float rockRoll;
     private float rockRollVelocity;
@@ -122,10 +131,9 @@ public final class Hall {
                             CANDELABRA_POSITIONS[stand][2]),
                     new Vector3f(CANDLE_COLOR), CANDLE_LIGHT_RADIUS);
             lighting.setPointLight(index, candles[index]);
-            // Все свечи одного канделябра стоят рядом и делят одну карту теней:
-            // отдельные карты на каждую свечу дали бы те же тени с точностью
-            // до четырёх десятых мировой единицы.
-            lighting.setPointShadowGroup(index, stand);
+            // Свечи не строят карт теней: единственный источник, от которого
+            // идут тени канделябров, колонн, стола и гномов, — огненный мяч.
+            // Карту ему назначает сцена Понга.
         }
         // Окон больше нет: единственные источники — свечи и огненный мяч.
         // Небольшой ambient оставляет силуэты, но не спорит с огнём.
@@ -133,6 +141,16 @@ public final class Hall {
                 .environmentEnabled(false)
                 .fogDensity(0.007f);
         lighting.ambient().set(0.022f, 0.019f, 0.024f);
+    }
+
+    /**
+     * Свечи «чуть горят»: в игре основной свет и все тени даёт огненный мяч,
+     * а свечи только намечают себя и теней не строят. В меню мяча нет, поэтому
+     * там свечи остаются полным источником ({@code fill=false}, по умолчанию).
+     */
+    public Hall candleFillLight(boolean fill) {
+        candleLightScale = fill ? CANDLE_FILL_SCALE : CANDLE_LIGHT_SCALE;
+        return this;
     }
 
     /** Смещение свечи по X от оси канделябра: левая, центральная, правая. */
@@ -570,6 +588,8 @@ public final class Hall {
     /**
      * У каждой свечи свой источник: отдельные позиция и мерцание, чтобы пламя
      * читалось как несколько огоньков, а не как один общий свет канделябра.
+     * Яркость задаёт {@link #candleFillLight(boolean)}: в игре свечи светят
+     * слабо, чтобы основным источником оставался огненный мяч.
      */
     private void updateCandleLights(double timeSeconds) {
         float t = (float) timeSeconds;
@@ -578,7 +598,7 @@ public final class Hall {
             float flicker = 0.78f + 0.13f * (float) Math.sin(t * 6.7d + phase)
                     + 0.09f * (float) Math.sin(t * 11.3d + phase * 1.7d);
             candles[i].color().set(CANDLE_COLOR)
-                    .mul(flicker * CANDLE_LIGHT_SCALE);
+                    .mul(flicker * candleLightScale);
         }
     }
 }

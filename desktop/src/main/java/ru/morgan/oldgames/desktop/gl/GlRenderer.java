@@ -52,12 +52,12 @@ public final class GlRenderer implements Renderer, UiRenderer {
     private static final int MAX_UI_VERTICES = 65_536;
     private static final int MAX_SPRITE_QUADS = 4096;
     private static final int SHADOW_SIZE = 2048;
-    /** Пять точечных карт теней: четыре канделябра и огненный мяч. */
+    /** Слоты кубических карт: в игре карту строит только огненный мяч, запас — на будущее. */
     private static final int POINT_SHADOW_SLOTS = 5;
     private static final int POINT_SHADOW_FACES = 6;
     /**
-     * Грань кубической карты — 256², атлас 2048² раскладывается на 8×8 граней,
-     * поэтому 30 граней пяти источников умещаются в одну карту глубины.
+     * Грань кубической карты — 256², атлас 2048² раскладывается на 8×8 граней;
+     * шесть граней мяча занимают малую часть, остальное — запас слотов.
      */
     private static final int POINT_SHADOW_SIZE = 256;
     private static final int POINT_SHADOW_COLUMNS = SHADOW_SIZE / POINT_SHADOW_SIZE;
@@ -1409,10 +1409,10 @@ public final class GlRenderer implements Renderer, UiRenderer {
 
     /**
      * Карты теней точечных источников: у каждого кубическая карта из шести
-     * граней в общем атласе глубины. Слоты раздаются группам в порядке
-     * появления — свечи одного канделябра делят слот, огненный мяч получает
-     * свой. Освещение в шейдере для каждого огня умножается на видимость из
-     * его грани, поэтому тени от свечей и мяча складываются.
+     * граней в общем атласе глубины. В игре карту строит только огненный мяч —
+     * он главный свет зала, и тени канделябров, колонн, стола и гномов ходят
+     * за ним. Слоты раздаются группам в порядке появления, поэтому будущий
+     * источник может добавить свою карту.
      */
     private void renderPointShadowMaps() {
         pointShadowSlotCount = 0;

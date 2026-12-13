@@ -35,12 +35,15 @@ final class PongScene {
     private static final int MAX_TRAIL = 160;
     private static final Vector3f BALL_COLOR = new Vector3f(1.0f, 0.55f, 0.16f);
     /**
-     * Свет огненного мяча ярче свечи и достаёт до краёв стола: на тёмном зале
-     * видно, как пятно света летит вместе с мячом. Затухание квадратичное, так
-     * что радиус задаёт границу, а не яркость у самого мяча.
+     * Свет огненного мяча — главный в зале: он один строит тени канделябров,
+     * колонн, стола и гномов и освещает весь зал, поэтому радиус 52 достаёт до
+     * канделябров и дальних стен. Свечи лишь чуть горят и теней не дают.
      */
-    private static final float BALL_LIGHT_RADIUS = 16f;
-    private static final float BALL_LIGHT_GAIN = 2.0f;
+    private static final float BALL_LIGHT_RADIUS = 52f;
+    /** Разгоревшийся мяч — очень яркий: зал живёт его светом и его тенями. */
+    private static final float BALL_LIGHT_GAIN = 7.0f;
+    /** Доля яркости холодного ядра: до разжигания зал освещён слабо. */
+    private static final float BALL_LIGHT_COLD = 0.16f;
     /** Линия, на которой мяч касается ракетки: здесь же стоит плоскость щита. */
     private static final float CONTACT_X = PongArena.PADDLE_X
             - PongArena.PADDLE_HALF_THICKNESS - PongArena.BALL_RADIUS;
@@ -102,9 +105,10 @@ final class PongScene {
     private double lastRenderTime;
 
     PongScene() {
-        // Огненный мяч — отдельная карта теней: у свечей карты сгруппированы
-        // по канделябрам, а мяч ходит по всему столу и светит ярче их.
-        hall.lighting().setPointShadowGroup(BALL_LIGHT, 4);
+        // В игре свечи лишь чуть горят, а единственный источник теней —
+        // огненный мяч: тени канделябров, колонн, стола и гномов идут от него.
+        hall.candleFillLight(true);
+        hall.lighting().setPointShadowGroup(BALL_LIGHT, 0);
     }
 
     void render(Renderer renderer, float ballX, float ballHeight, float ballY,
@@ -396,9 +400,9 @@ final class PongScene {
         ballLight.position().set(ballX, ballHeight, ballY);
         float flicker = 0.86f + 0.10f * (float) Math.sin(timeSeconds * 13.7d)
                 + 0.06f * (float) Math.sin(timeSeconds * 23.1d + 0.9d);
-        // Холодное ядро светит вполнакала: зал держат свечи, а разгоревшийся
-        // мяч становится главным источником на столе.
-        float base = burning ? BALL_LIGHT_GAIN : BALL_LIGHT_GAIN * 0.28f;
+        // Холодное ядро светит вполнакала, а разгоревшийся мяч становится
+        // главным источником зала: свечи лишь чуть горят и теней не дают.
+        float base = burning ? BALL_LIGHT_GAIN : BALL_LIGHT_GAIN * BALL_LIGHT_COLD;
         float gain = base * (superShot ? 1.55f : 1f);
         ballLight.color().set(BALL_COLOR).mul(flicker * gain);
         hall.lighting().setPointLight(BALL_LIGHT, ballLight);

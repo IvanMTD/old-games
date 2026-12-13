@@ -50,15 +50,63 @@ class HallTest {
     }
 
     @Test
-    void candlesOfOneStandShareOneShadowMap() {
+    void candlesDoNotCastShadowsAndLeaveTheBallIndexFree() {
         Hall hall = new Hall();
 
         for (int index = 0; index < Hall.POINT_LIGHT_COUNT; index++) {
-            assertEquals(index / 3, hall.lighting().pointShadowGroup(index),
-                    "свечи одного канделябра делят карту теней: " + index);
+            assertEquals(-1, hall.lighting().pointShadowGroup(index),
+                    "свечи не строят карт теней: " + index);
         }
         assertEquals(-1, hall.lighting().pointShadowGroup(Hall.POINT_LIGHT_COUNT),
                 "зал не занимает индекс огненного мяча");
+    }
+
+    @Test
+    void candleFillLightOnlyGlowsWhileTheFireballLightsTheHall() {
+        Hall hall = new Hall();
+        RecordingRenderer renderer = new RecordingRenderer();
+        hall.draw(renderer, 0d);
+        float full = candleBrightness(hall);
+
+        Hall gameHall = new Hall();
+        gameHall.candleFillLight(true);
+        gameHall.draw(renderer, 0d);
+        float fill = candleBrightness(gameHall);
+
+        assertTrue(full > 0f, "в меню свечи должны светить");
+        assertTrue(fill > 0f, "в игре свечи всё же чуть горят");
+        assertTrue(fill < full * 0.5f,
+                "в игре свечи заметно слабее мяча: " + fill + " vs " + full);
+    }
+
+    /** Суммарная яркость двенадцати источников свечей после кадра. */
+    private static float candleBrightness(Hall hall) {
+        float sum = 0f;
+        for (int index = 0; index < Hall.POINT_LIGHT_COUNT; index++) {
+            sum += hall.lighting().pointLight(index).color().x;
+        }
+        return sum;
+    }
+
+    @Test
+    void tableAndThroneCastShadowsFromTheFireball() {
+        Hall hall = new Hall();
+        RecordingRenderer renderer = new RecordingRenderer();
+        hall.draw(renderer, 0d);
+
+        // Столешница: доска над осью стола, а не где-то у стены.
+        assertTrue(renderer.boxes.stream().anyMatch(box -> box.castsShadow()
+                        && box.y() > -0.3f && box.y() < 0.1f && box.z() > -0.5f
+                        && box.z() < 0.5f && box.halfZ() > 6f),
+                "игровой стол должен отбрасывать тень от мяча");
+        // Трон: высокая спинка у дальней стены.
+        assertTrue(renderer.boxes.stream().anyMatch(box -> box.castsShadow()
+                        && box.z() < -10.4f && box.y() > 1f && box.halfY() > 1f),
+                "трон должен отбрасывать тень от мяча");
+        // Пол в тенях не участвует, иначе зал целиком уходит в собственный свет.
+        assertTrue(renderer.boxes.stream().anyMatch(box -> !box.castsShadow()
+                        && box.halfY() < 1f && box.halfZ() > 20f),
+                "пол не должен попадать в карту теней");
     }
 
     @Test
@@ -105,9 +153,15 @@ class HallTest {
     private record SpriteCall(float x, float y, float z, Sprite sprite, boolean flat) {
     }
 
-    /** Рендерер без графики: запоминает спрайты, остальное пропускает. */
+    /** Записанный параллелепипед: нужны высота, глубина и участие в тенях. */
+    private record BoxCall(float x, float y, float z, float halfZ, float halfY,
+                           boolean castsShadow) {
+    }
+
+    /** Рендерер без графики: запоминает спрайты и параллелепипеды, остальное пропускает. */
     private static final class RecordingRenderer implements Renderer {
         private final List<SpriteCall> sprites = new ArrayList<>();
+        private final List<BoxCall> boxes = new ArrayList<>();
 
         @Override
         public void beginFrame() {
@@ -129,6 +183,21 @@ class HallTest {
         public void drawBox(float cx, float cy, float cz, float halfX, float halfY,
                             float halfZ, float red, float green, float blue,
                             float emissive) {
+        }
+
+        @Override
+        public void drawBox(float cx, float cy, float cz, float halfX, float halfY,
+                            float halfZ, float red, float green, float blue,
+                            float emissive, Material material, boolean castsShadow) {
+            boxes.add(new BoxCall(cx, cy, cz, halfZ, halfY, castsShadow));
+        }
+
+        @Override
+        public void drawBox(float cx, float cy, float cz, float halfX, float halfY,
+                            float halfZ, float red, float green, float blue,
+                            float emissive, Material material, boolean castsShadow,
+                            float rollZ, float pitchX) {
+            boxes.add(new BoxCall(cx, cy, cz, halfZ, halfY, castsShadow));
         }
 
         @Override

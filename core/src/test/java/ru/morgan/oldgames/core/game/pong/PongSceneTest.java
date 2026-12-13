@@ -8,6 +8,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import ru.morgan.oldgames.core.render.Hall;
+import ru.morgan.oldgames.core.render.Lighting;
 import ru.morgan.oldgames.core.render.Renderer;
 import ru.morgan.oldgames.core.render.Sprite;
 
@@ -80,6 +82,28 @@ class PongSceneTest {
     }
 
     @Test
+    void fireballIsTheMainLightAndTheOnlyShadowCaster() {
+        Calls calls = new Calls();
+        new PongScene().render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
+                0f, 0f, 1.8f, 1d, false, true);
+
+        Lighting lighting = calls.lastLighting();
+        Lighting.PointLight ball = lighting.pointLight(Hall.POINT_LIGHT_COUNT);
+        // Радиус мяча достаёт до канделябров и дальних стен зала.
+        assertTrue(ball.radius() >= 40f,
+                "свет мяча должен освещать весь зал: " + ball.radius());
+        assertTrue(lighting.pointShadowGroup(Hall.POINT_LIGHT_COUNT) >= 0,
+                "тени канделябров, колонн и стола идут от мяча");
+        assertEquals(-1, lighting.pointShadowGroup(0),
+                "свечи теней не строят");
+
+        float candle = lighting.pointLight(0).color().x;
+        assertTrue(ball.color().x > candle * 5f,
+                "мяч — главный источник, свеча лишь чуть горит: "
+                        + ball.color().x + " vs " + candle);
+    }
+
+    @Test
     void coldBallHasNoFlame() {
         Calls calls = new Calls();
         new PongScene().render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
@@ -110,11 +134,18 @@ class PongSceneTest {
         private final List<ShadowCall> shadows = new ArrayList<>();
         private final List<WaveCall> waves = new ArrayList<>();
         private final List<SpriteCall> sprites = new ArrayList<>();
+        private Lighting lighting;
 
         private Renderer renderer() {
             return (Renderer) Proxy.newProxyInstance(
                     Renderer.class.getClassLoader(),
                     new Class<?>[]{Renderer.class}, this);
+        }
+
+        /** Освещение последнего кадра: сцена передаёт его в рендерер. */
+        private Lighting lastLighting() {
+            assertFalse(lighting == null, "сцена должна передать освещение");
+            return lighting;
         }
 
         private ShadowCall lastShadow() {
@@ -140,7 +171,9 @@ class PongSceneTest {
 
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) {
-            if ("drawShadow".equals(method.getName())) {
+            if ("setLighting".equals(method.getName())) {
+                lighting = (Lighting) args[0];
+            } else if ("drawShadow".equals(method.getName())) {
                 shadows.add(new ShadowCall((Float) args[0], (Float) args[1],
                         (Float) args[2], (Float) args[3], (Float) args[8]));
             } else if ("drawSpriteFlat".equals(method.getName())
