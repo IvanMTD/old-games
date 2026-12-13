@@ -77,7 +77,7 @@ Gradle-проект так и не был подключён. В репозит�
 
 ```powershell
 powershell -File .\installer\build-installer.ps1
-# build\installer\setup\OldGamesSetup-0.1.0-alpha.exe (~44 МБ)
+# build\installer\setup\OldGamesSetup-0.1.0-alpha.exe (~58 МБ)
 ```
 
 Внутри — игра, ассеты и встроенная Java: на компьютере друга JDK не нужен.

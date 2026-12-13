@@ -46,7 +46,7 @@ powershell -File .\installer\build-installer.ps1
 3. копирует туда `assets/` (игра ищет их рядом с собой);
 4. компилирует `installer/old-games.iss` через `ISCC`.
 
-Результат: `build/installer/setup/OldGamesSetup-0.1.0-alpha.exe` (~44 МБ,
+Результат: `build/installer/setup/OldGamesSetup-0.1.0-alpha.exe` (~58 МБ,
 LZMA2).
 
 Версия задаётся параметром:

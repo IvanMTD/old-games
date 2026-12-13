@@ -13,7 +13,7 @@
 
 ## После: мастер установки
 
-Один файл `build/installer/setup/OldGamesSetup-0.1.0-alpha.exe` (~44 МБ).
+Один файл `build/installer/setup/OldGamesSetup-0.1.0-alpha.exe` (~58 МБ).
 Внутри — игра, ассеты и встроенная Java; JDK на компьютере друга не нужен.
 
 | Приветствие и статус | Выбор папки |
