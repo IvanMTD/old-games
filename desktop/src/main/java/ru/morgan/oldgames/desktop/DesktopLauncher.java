@@ -226,7 +226,11 @@ public final class DesktopLauncher {
             capture(window, outputDir.resolve("05a-countdown.png"));
             // Отдельный кадр в момент выпада щитом: на нём видно, что гном
             // отбивает мяч щитом, а не просто стоит за доской.
-            pumpPlay(app, renderer, manualClock, 256, false);
+            pumpPlay(app, renderer, manualClock, 244, false);
+            // Мяч после отскока от стола: на столе виден V-образный след, а
+            // тень сжалась под мячом. Кадр 274 сценария.
+            capture(window, outputDir.resolve("05l-floor-bounce.png"));
+            pumpPlay(app, renderer, manualClock, 12, false);
             // Гол на этом розыгрыше (0:1) случается на 286-м кадре игры:
             // в старой версии мяч замирал на линии гола, теперь улетает.
             capture(window, outputDir.resolve("05j-goal.png"));
