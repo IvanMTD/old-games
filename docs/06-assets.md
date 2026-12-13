@@ -140,10 +140,11 @@ OFL-файлов в `assets/fonts` (`desktop/gl/FontAtlas.java`). Логотип
 | `beating` | 1–40 | 1,33 с, один раз | отбивание: рука и корпус идут навстречу мячу |
 | `move up` | 1–20 | 0,63 с | шаг вверх по экрану (W) |
 | `move down` | 1–20 | 0,63 с | шаг вниз по экрану (S) |
-| `super strike` | 1–40 | 1,33 с, один раз | замах и выпад супер-удара |
+| `super strike` | 1–40 | 1,33 с, один раз | замах и выпад супер-удара: замах на 5-м кадре, выпад на 10-м |
 
 Формат, риг и клипы проверяет `PlayerTrellisAnimatedModelTest`; до/после —
-[docs/screenshots/anim-fix](screenshots/anim-fix/README.md).
+[docs/screenshots/anim-fix](screenshots/anim-fix/README.md). Сдвиг ключей
+супер-удара — [docs/screenshots/super-strike-keys](screenshots/super-strike-keys/README.md).
 
 Треллис-берсерк — image-to-3D меш оператора (`trellis-b8130515.obj` +
 текстура 1024²). В OBJ уже был UV-атлас, но вершины были разбиты по швам

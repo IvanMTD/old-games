@@ -482,6 +482,10 @@ public final class DesktopLauncher {
                 capture(window, outputDir.resolve("05h-super-strike.png"));
             } else if (frame == 430) {
                 capture(window, outputDir.resolve("05i-super-trail.png"));
+            } else if (frame == 440) {
+                // 0,3 с после контакта: третий ключ (выпад) теперь на 10-м
+                // кадре, поэтому тут уже выпад, а не замах, как до правки.
+                capture(window, outputDir.resolve("05h3-super-strike-fast.png"));
             }
         }
     }
