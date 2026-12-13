@@ -502,15 +502,25 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 }
                 vec4 clip = faceVp * vec4(offset, 1.0);
                 vec3 proj = clip.xyz / clip.w;
+                // Грань уже выбрана по главной оси, поэтому |x|,|y| > 1 здесь —
+                // только погрешность у самой кромки. Строгий порог 1.0 оставлял
+                // на стыке граней тонкую освещённую полосу.
                 if (proj.z > 1.0 || proj.z < -1.0
-                        || abs(proj.x) > 1.0 || abs(proj.y) > 1.0) {
+                        || abs(proj.x) > 1.01 || abs(proj.y) > 1.01) {
                     return 1.0;
                 }
                 int tile = slot * 6 + face;
                 vec2 tileOrigin = vec2(float(tile % 8), float(tile / 8))
                         / POINT_SHADOW_ATLAS;
                 float tileStep = 1.0 / POINT_SHADOW_ATLAS;
-                vec2 uv = tileOrigin + (proj.xy * 0.5 + 0.5) * tileStep;
+                // 3×3 выборка держится внутри своей плитки: за кромкой в атласе
+                // лежит другая грань куба, и её глубина к этому лучу не
+                // относится. Именно эти заграничные отсчёты рисовали золотые
+                // линии шва — и квадрат, и лучи из его углов.
+                float inset = 1.5 * uPointShadowTexel / tileStep;
+                vec2 faceUv = proj.xy * 0.5 + 0.5;
+                vec2 uv = tileOrigin + clamp(faceUv, vec2(inset), vec2(1.0 - inset))
+                        * tileStep;
                 float depth = proj.z * 0.5 + 0.5;
                 // Смещение в единицах глубины: у перспективной карты на дальнем
                 // конце луча один пиксель глубины — это уже пара метров, поэтому
