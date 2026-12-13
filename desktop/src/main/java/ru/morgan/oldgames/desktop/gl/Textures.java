@@ -44,6 +44,7 @@ final class Textures implements AutoCloseable {
     private static final int FLAME_WIDTH = 128;
     private static final int FLAME_HEIGHT = 192;
     private static final int GLOW_SIZE = 128;
+    private static final int WAVE_SIZE = 128;
     private static final double TAU = Math.PI * 2d;
 
     /**
@@ -59,6 +60,8 @@ final class Textures implements AutoCloseable {
     private final int damage;
     private final int flame;
     private final int glow;
+    /** Кольцо-волна от удара мяча о стенку: мягкое голубое кольцо. */
+    private final int wave;
     /** Текстура логотипа на знамёнах; 0, если файла логотипа нет. */
     private final int bannerLogo;
     private final int envMap;
@@ -97,6 +100,7 @@ final class Textures implements AutoCloseable {
         damage = upload(damageMask(), true, false);
         flame = upload(flameImage(), false, false);
         glow = upload(glowImage(), false, false);
+        wave = upload(waveImage(), false, false);
         BufferedImage logo = bannerLogoImage();
         bannerLogo = logo == null ? 0 : upload(logo, false, false);
 
@@ -174,6 +178,10 @@ final class Textures implements AutoCloseable {
         return glow;
     }
 
+    int wave() {
+        return wave;
+    }
+
     int bannerLogo() {
         return bannerLogo;
     }
@@ -198,6 +206,7 @@ final class Textures implements AutoCloseable {
         ids.add(damage);
         ids.add(flame);
         ids.add(glow);
+        ids.add(wave);
         if (bannerLogo != 0) {
             ids.add(bannerLogo);
         }
@@ -546,6 +555,30 @@ final class Textures implements AutoCloseable {
                 double distance = Math.sqrt(u * u + v * v) * 2d;
                 double alpha = Math.exp(-distance * distance * 4.5d);
                 alpha *= clamp01((1d - distance) * 8d);
+                int a = (int) Math.round(alpha * 255d);
+                image.setRGB(x, y, (a << 24) | 0x00FFFFFF);
+            }
+        }
+        return image;
+    }
+
+    /**
+     * Кольцо-волна: прозрачное кольцо с мягкими краями и гаснущей серединой.
+     * Мяч вспыхивает о «магическую» стенку, и от точки удара расходится
+     * голубое кольцо; размер кольца задаёт спрайт, а не текстура.
+     */
+    private static BufferedImage waveImage() {
+        BufferedImage image = new BufferedImage(WAVE_SIZE, WAVE_SIZE,
+                BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < WAVE_SIZE; y++) {
+            double v = (y + 0.5d) / WAVE_SIZE - 0.5d;
+            for (int x = 0; x < WAVE_SIZE; x++) {
+                double u = (x + 0.5d) / WAVE_SIZE - 0.5d;
+                double distance = Math.sqrt(u * u + v * v) * 2d;
+                double crest = Math.exp(-Math.pow((distance - 0.66d) / 0.07d, 2d));
+                double inner = Math.exp(-Math.pow((distance - 0.42d) / 0.10d, 2d)) * 0.30d;
+                double edge = clamp01((1d - distance) * 5d);
+                double alpha = clamp01(crest + inner) * edge;
                 int a = (int) Math.round(alpha * 255d);
                 image.setRGB(x, y, (a << 24) | 0x00FFFFFF);
             }
