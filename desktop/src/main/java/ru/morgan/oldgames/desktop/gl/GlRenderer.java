@@ -1561,29 +1561,39 @@ public final class GlRenderer implements Renderer, UiRenderer {
 
     /**
      * Виден ли примитив в пирамиде грани. Центр — из матрицы модели, радиус —
-     * по её масштабам (куб меша занимает [-1, 1]).
+     * по её масштабам (куб меша занимает [-1, 1]); плоскости отсечения берутся
+     * из матрицы вида-проекции. Для точечной карты эта матрица уже сдвинута на
+     * позицию огня, поэтому центр передаётся в мировых координатах — так же,
+     * как вершины умножаются в шейдере.
      */
     private static boolean commandInFrustum(DrawCommand command, Matrix4f vp) {
-        Matrix4f m = command.model;
-        float cx = m.m30();
-        float cy = m.m31();
-        float cz = m.m32();
-        float radius = (float) Math.sqrt(
+        return casterInFrustum(command.model, vp);
+    }
+
+    static boolean casterInFrustum(Matrix4f model, Matrix4f vp) {
+        float cx = model.m30();
+        float cy = model.m31();
+        float cz = model.m32();
+        float radius = radiusOf(model);
+        return planeVisible(vp.m00() + vp.m03(), vp.m10() + vp.m13(),
+                vp.m20() + vp.m23(), vp.m30() + vp.m33(), cx, cy, cz, radius)
+                && planeVisible(vp.m03() - vp.m00(), vp.m13() - vp.m10(),
+                vp.m23() - vp.m20(), vp.m33() - vp.m30(), cx, cy, cz, radius)
+                && planeVisible(vp.m01() + vp.m03(), vp.m11() + vp.m13(),
+                vp.m21() + vp.m23(), vp.m31() + vp.m33(), cx, cy, cz, radius)
+                && planeVisible(vp.m03() - vp.m01(), vp.m13() - vp.m11(),
+                vp.m23() - vp.m21(), vp.m33() - vp.m31(), cx, cy, cz, radius)
+                && planeVisible(vp.m02() + vp.m03(), vp.m12() + vp.m13(),
+                vp.m22() + vp.m23(), vp.m32() + vp.m33(), cx, cy, cz, radius)
+                && planeVisible(vp.m03() - vp.m02(), vp.m13() - vp.m12(),
+                vp.m23() - vp.m22(), vp.m33() - vp.m32(), cx, cy, cz, radius);
+    }
+
+    private static float radiusOf(Matrix4f m) {
+        return (float) Math.sqrt(
                 m.m00() * m.m00() + m.m10() * m.m10() + m.m20() * m.m20()
                         + m.m01() * m.m01() + m.m11() * m.m11() + m.m21() * m.m21()
                         + m.m02() * m.m02() + m.m12() * m.m12() + m.m22() * m.m22());
-        return planeVisible(m.m00() + m.m03(), m.m10() + m.m13(),
-                m.m20() + m.m23(), m.m30() + m.m33(), cx, cy, cz, radius)
-                && planeVisible(m.m03() - m.m00(), m.m13() - m.m10(),
-                m.m23() - m.m20(), m.m33() - m.m30(), cx, cy, cz, radius)
-                && planeVisible(m.m01() + m.m03(), m.m11() + m.m13(),
-                m.m21() + m.m23(), m.m31() + m.m33(), cx, cy, cz, radius)
-                && planeVisible(m.m03() - m.m01(), m.m13() - m.m11(),
-                m.m23() - m.m21(), m.m33() - m.m31(), cx, cy, cz, radius)
-                && planeVisible(m.m02() + m.m03(), m.m12() + m.m13(),
-                m.m22() + m.m23(), m.m32() + m.m33(), cx, cy, cz, radius)
-                && planeVisible(m.m03() - m.m02(), m.m13() - m.m12(),
-                m.m23() - m.m22(), m.m33() - m.m32(), cx, cy, cz, radius);
     }
 
     private static boolean planeVisible(float a, float b, float c, float d,
