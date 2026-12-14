@@ -36,6 +36,16 @@ public final class PongArena {
      */
     public static final float BALL_GROUND_Y = TABLE_TOP_Y + BALL_RADIUS;
 
+    /**
+     * Точка, из которой маг создаёт новый мяч в начале розыгрыша: поднятая
+     * левая рука в клипе {@code fight} на 0,25 с, чуть впереди ладони к камере
+     * (мировые координаты, Y — высота, Z — глубина сцены). Мяч летит из неё
+     * в центр арены и только потом разыгрывается.
+     */
+    public static final float CONJURE_X = 1.16f;
+    public static final float CONJURE_Y = 1.16f;
+    public static final float CONJURE_Z = -8.25f;
+
     private PongArena() {
     }
 

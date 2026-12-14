@@ -249,17 +249,24 @@ public final class DesktopLauncher {
             // Отсчёт старта: здесь видно название фичи уровня и множитель.
             pumpPlay(app, renderer, manualClock, 30, false);
             capture(window, outputDir.resolve("05a-countdown.png"));
-            // Пауза перед первой подачей: маг сидит на троне, глаза горят
-            // синим, мяч ещё в центре, огненной надписи нет.
+            // Начало первого розыгрыша: маг вскидывает руку, из ладони
+            // вырывается пламя, а новый мяч ещё не оторвался от руки.
             pumpPlay(app, renderer, manualClock, 155, false);
             capture(window, outputDir.resolve("05-pong.png"));
-            // Подача: в начале розыгрыша звучит «Сражайтесь!» и вспыхивает
-            // огненная надпись. Кадр — через 0,15 с после старта мяча.
+            // Голос «Сражайтесь!» и огненная надпись в начале розыгрыша —
+            // через 0,15 с после начала подготовки мяча.
             pumpPlayUntilAnnouncement(app, renderer, manualClock, 0.15f);
             capture(window, outputDir.resolve("05fight.png"));
+            // Новый мяч вспыхивает в ладони и летит из руки мага в центр.
+            pumpPlay(app, renderer, manualClock, 8, false);
+            capture(window, outputDir.resolve("05f0-conjure-hand.png"));
+            pumpPlay(app, renderer, manualClock, 16, false);
+            capture(window, outputDir.resolve("05f1-conjure-flight.png"));
+            pumpPlay(app, renderer, manualClock, 16, false);
+            capture(window, outputDir.resolve("05f2-conjure-arrive.png"));
             // Мяч после отскока от стола: на столе виден V-образный след, а
             // тень сжалась под мячом.
-            pumpPlay(app, renderer, manualClock, 30, false);
+            pumpPlay(app, renderer, manualClock, 44, false);
             capture(window, outputDir.resolve("05l-floor-bounce.png"));
             // Гол (0:1): мяч улетает, а маг поднимает руку со стороны того,
             // кому присуждено очко; очко летит в HUD.
@@ -348,6 +355,7 @@ public final class DesktopLauncher {
             captureSummary(app, renderer, manualClock, window, repository, profile, outputDir);
             captureResetCounter(app, renderer, window, manualClock, repository, profile, outputDir);
             captureEnglishFight(app, renderer, manualClock, window, repository, profile, outputDir);
+            captureMageLookFrames(app, renderer, manualClock, window, repository, profile, outputDir);
         } catch (RuntimeException ex) {
             LOG.log(Level.SEVERE, "Не удалось снять скриншоты", ex);
             throw ex;
@@ -489,6 +497,49 @@ public final class DesktopLauncher {
      * Крупный план каменного пола: проверка рельефа height-карты, а не только
      * сдвига рисунка. Камера стоит у напольного канделябра — там пол освещён.
      */
+    /**
+     * Кадры одного розыгрыша для сравнения слежения мага за мячом: игрок ведёт
+     * ракетку за мячом, кадры снимаются каждые 12 кадров после подачи, чтобы
+     * поймать мяч у левого и правого краёв арены при одинаковом сценарии.
+     */
+    private static void captureMageLookFrames(App app, GlRenderer renderer,
+                                              ManualClock clock, DesktopWindow window,
+                                              H2SaveRepository repository, Profile profile,
+                                              Path outputDir) {
+        app.strings().setLanguage("ru");
+        app.runs().clearActive();
+        GameRun run = repository.startRun(profile.id(), "PONG", 777L);
+        app.runs().resume(run.id()).join();
+        app.screens().reset(new PlayScreen(app));
+        FixedStep fixedStep = new FixedStep();
+        UiRenderer ui = renderer.ui();
+        int saved = 0;
+        for (int frame = 0; frame < 520; frame++) {
+            renderer.refreshViewport();
+            clock.advance(1d / 60d);
+            app.tick();
+            float ballY = app.screens().top() instanceof PlayScreen play
+                    ? play.ballCourtY() : Float.NaN;
+            // До старта розыгрыша (отсчёт и подготовка подачи) держим ракетку
+            // по центру, чтобы оба прогона сравнения стартовали одинаково.
+            float pointerY = frame < 240 || Float.isNaN(ballY) ? 0.5f
+                    : 0.5f + ballY / (2f * PongArena.HALF_WIDTH);
+            InputState input = new InputState(0f, 0f, 0.5f, pointerY,
+                    false, false, false, Set.of(), Set.of());
+            fixedStep.advance(1d / 60d,
+                    step -> app.screens().update(step, input, ui));
+            app.screens().render(renderer, 0.5d);
+            app.runPosted();
+            // Кадры после того, как клип fight доигран в обоих билдах, но
+            // мяч ещё в розыгрыше: так сравниваются только повороты головы.
+            if (frame >= 354 && frame < 474 && (frame - 354) % 6 == 0) {
+                capture(window, outputDir.resolve(
+                        String.format("look-%02d.png", saved++)));
+            }
+        }
+        app.runs().leaveSession();
+    }
+
     private static void captureFloorDetail(App app, GlRenderer renderer,
                                            DesktopWindow window, Path outputDir,
                                            String name) {

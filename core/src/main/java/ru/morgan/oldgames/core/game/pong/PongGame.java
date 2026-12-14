@@ -47,7 +47,16 @@ public final class PongGame implements Game {
      * смене клипа.
      */
     private static final float POINT_DELAY = HudModel.AWARD_TOTAL_SECONDS;
+    /**
+     * Подготовка розыгрыша: маг вскидывает руку, из ладони вырывается пламя,
+     * в ней вспыхивает новый мяч и за остаток паузы влетает в центр арены,
+     * где и начинается подача.
+     */
     private static final float SERVE_DELAY = 0.9f;
+    /** Сколько длится вспышка в руке до отрыва мяча от ладони. */
+    private static final float CONJURE_CAST_SECONDS = 0.25f;
+    /** Небольшая дуга полёта созданного мяча над прямой ладонь → центр. */
+    private static final float CONJURE_ARC_LIFT = 0.55f;
     private static final String LANGUAGE_EN = "en";
     private static final String LANGUAGE_RU = "ru";
     /**
@@ -148,6 +157,13 @@ public final class PongGame implements Game {
     private boolean ballBurning;
     /** Пропущенный мяч улетает за экран, пока идёт пауза перед раундом. */
     private boolean ballLeaving;
+    /** Подготовка розыгрыша началась: маг уже создаёт мяч. */
+    private boolean serveCastStarted;
+    /** Длительность и прошедшее время подготовки подачи. */
+    private float serveDuration = SERVE_DELAY;
+    private float serveElapsed;
+    /** Мяч виден: создан в ладони мага, летит в центр или уже в розыгрыше. */
+    private boolean ballVisible;
 
     private float lastPointerY = 0.5f;
     private LevelOutcome outcome = LevelOutcome.running();
@@ -257,7 +273,11 @@ public final class PongGame implements Game {
 
     private void resetServe(float delay) {
         phase = Phase.SERVE;
-        phaseTimer = delay;
+        serveDuration = Math.max(0.05f, delay);
+        phaseTimer = serveDuration;
+        serveCastStarted = false;
+        serveElapsed = 0f;
+        ballVisible = false;
         ballX = 0f;
         ballY = 0f;
         previousBallX = 0f;
@@ -297,7 +317,12 @@ public final class PongGame implements Game {
 
         switch (phase) {
             case SERVE -> {
+                if (!serveCastStarted) {
+                    beginServeCast();
+                }
+                serveElapsed += (float) fixedDt;
                 phaseTimer -= (float) fixedDt;
+                advanceServeFlight();
                 if (phaseTimer <= 0f) {
                     launchServe();
                 }
@@ -394,18 +419,66 @@ public final class PongGame implements Game {
         }
     }
 
-    private void launchServe() {
-        phase = Phase.RALLY;
+    /**
+     * Начало розыгрыша: маг вскидывает руку, произносит «Сражайтесь!» и
+     * создаёт новый мяч в ладони. Сам мяч появится на ладони через
+     * {@link #CONJURE_CAST_SECONDS} и влетит в центр арены.
+     */
+    private void beginServeCast() {
+        serveCastStarted = true;
+        serveElapsed = 0f;
+        ballVisible = false;
+        ballX = PongArena.CONJURE_X;
+        ballY = PongArena.CONJURE_Z;
+        ballHeight = PongArena.CONJURE_Y;
+        previousBallX = ballX;
+        previousBallY = ballY;
+        previousBallHeight = ballHeight;
+        velocityX = 0f;
+        velocityY = 0f;
+        velocityHeight = 0f;
+        gravity = 0f;
         context.hud().announce();
         scene.onRoundStart(context.elapsedSeconds());
         boolean english = LANGUAGE_EN.equalsIgnoreCase(context.language());
         context.audio().play(english ? Audio.Cue.FIGHT_EN : Audio.Cue.FIGHT_RU);
+    }
+
+    /** Новый мяч вспыхивает в ладони мага и летит в центр арены по дуге. */
+    private void advanceServeFlight() {
+        float castDelay = Math.min(CONJURE_CAST_SECONDS, serveDuration * 0.4f);
+        if (serveElapsed < castDelay) {
+            ballVisible = false;
+            ballX = PongArena.CONJURE_X;
+            ballY = PongArena.CONJURE_Z;
+            ballHeight = PongArena.CONJURE_Y;
+            return;
+        }
+        ballVisible = true;
+        float span = Math.max(0.05f, serveDuration - castDelay);
+        float progress = clamp((serveElapsed - castDelay) / span, 0f, 1f);
+        float eased = progress * progress * (3f - 2f * progress);
+        ballX = lerp(PongArena.CONJURE_X, 0f, eased);
+        ballY = lerp(PongArena.CONJURE_Z, 0f, eased);
+        float arc = CONJURE_ARC_LIFT * (float) Math.sin(Math.PI * progress);
+        ballHeight = lerp(PongArena.CONJURE_Y, PongArena.BALL_CENTER_Y, eased) + arc;
+    }
+
+    private void launchServe() {
+        phase = Phase.RALLY;
+        ballVisible = true;
+        ballX = 0f;
+        ballY = 0f;
+        ballHeight = PongArena.BALL_CENTER_Y;
         float direction;
         if (lastScorer > 0) {
-            direction = 1f;
-        } else if (lastScorer < 0) {
+            // Игрок забил (противник пропустил) — следующий мяч летит игроку.
             direction = -1f;
+        } else if (lastScorer < 0) {
+            // Игрок пропустил — следующий мяч летит противнику.
+            direction = 1f;
         } else {
+            // Первый розыгрыш матча — случайное направление, как и раньше.
             direction = context.random().nextBoolean() ? 1f : -1f;
         }
         float angle = (context.random().nextFloat() * 2f - 1f) * (float) Math.toRadians(28);
@@ -728,7 +801,7 @@ public final class PongGame implements Game {
                 interpolatedBallY, interpolatedPlayerY, interpolatedAiY,
                 paddleHalfHeight,
                 context == null ? 0d : context.elapsedSeconds(), superShot,
-                ballBurning);
+                ballBurning, ballVisible);
         if (context != null && context.hud().awardActive()) {
             context.hud().setAwardAnchor(scene.awardAnchorX(), scene.awardAnchorY());
         }
@@ -753,6 +826,8 @@ public final class PongGame implements Game {
 
     void debugBeginRally(float x, float y, float vx, float vy) {
         phase = Phase.RALLY;
+        serveCastStarted = false;
+        ballVisible = true;
         pendingScorer = 0;
         pendingGoals = 0;
         pointElapsed = 0f;
@@ -830,6 +905,10 @@ public final class PongGame implements Game {
 
     boolean debugBallBurning() {
         return ballBurning;
+    }
+
+    boolean debugBallVisible() {
+        return ballVisible;
     }
 
     float debugTableTiltRoll() {

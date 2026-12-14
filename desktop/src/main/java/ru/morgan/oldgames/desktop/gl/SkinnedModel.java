@@ -141,13 +141,25 @@ final class SkinnedModel implements AutoCloseable {
      */
     FloatBuffer pose(String clip, double timeSeconds,
                      String blendClip, double blendTime, float blend) {
+        return pose(clip, timeSeconds, blendClip, blendTime, blend,
+                null, 0f, 0f);
+    }
+
+    /**
+     * Поза с перекрытием и дополнительным поворотом кости {@code turnBone}
+     * (например, следящая за мячом голова мага).
+     */
+    FloatBuffer pose(String clip, double timeSeconds,
+                     String blendClip, double blendTime, float blend,
+                     String turnBone, float turnYaw, float turnPitch) {
         SkinnedModelData.Clip animation = data.clip(clip);
         if (animation == null) {
             animation = data.firstClip();
         }
         SkinnedModelData.Clip overlay = data.clip(blendClip);
         data.evaluateBlend(animation, timeSeconds, overlay, blendTime,
-                Math.max(0f, Math.min(1f, blend)), boneMatrices);
+                Math.max(0f, Math.min(1f, blend)), turnBone, turnYaw, turnPitch,
+                boneMatrices);
         boneBuffer.clear();
         boneBuffer.put(boneMatrices);
         boneBuffer.flip();
