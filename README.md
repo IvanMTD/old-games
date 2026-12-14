@@ -116,7 +116,9 @@ powershell -File .\installer\build-installer.ps1
 [до/после](docs/screenshots/mage-throne/README.md), новые анимации —
 [до/после](docs/screenshots/mage-anims/README.md). Маг вырос на 0,3 м до 1,8 м
 и сидит на троне с пятками на пьедестале, плащ уходит в трон —
-[до/после](docs/screenshots/mage-scale/README.md).
+[до/после](docs/screenshots/mage-scale/README.md). В начале каждого розыгрыша
+маг вскидывает руку, из ладони вырывается пламя и созданный мяч влетает в центр
+арены, а голова мага с запаздыванием следит за мячом — [до/после](docs/screenshots/mage-spawn-ball/README.md).
 
 ## Интерфейс в средневековом стиле
 
