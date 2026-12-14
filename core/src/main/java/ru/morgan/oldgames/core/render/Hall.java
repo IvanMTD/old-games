@@ -45,6 +45,8 @@ public final class Hall {
     /** Центр трона по Z и верх мягкого сиденья: на него садится маг. */
     public static final float THRONE_Z = -9.6f;
     public static final float THRONE_SEAT_TOP_Y = 0.04f;
+    /** Верх каменного пьедестала трона: на нём стоят пятки мага. */
+    public static final float THRONE_PEDESTAL_TOP_Y = -1.46f;
     /** Положения свечей в долях высоты модели (замерены по glTF-узлу 02). */
     private static final float[] CANDLE_X = {-0.410f, -0.001f, 0.407f};
     private static final float[] CANDLE_BASE = {0.921f, 0.989f, 0.919f};
@@ -510,7 +512,7 @@ public final class Hall {
     }
 
     private void drawThrone(Renderer renderer) {
-        renderer.drawBox(0f, -1.58f, -9.6f, 2.9f, 0.12f, 2.0f,
+        renderer.drawBox(0f, THRONE_PEDESTAL_TOP_Y - 0.12f, -9.6f, 2.9f, 0.12f, 2.0f,
                 0.55f, 0.51f, 0.45f, 0f, Material.STONE, true);
         renderer.drawBox(0f, -0.42f, -9.6f, 1.6f, 0.32f, 1.3f,
                 0.34f, 0.22f, 0.12f, 0f, Material.WOOD_DARK, true);

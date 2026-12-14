@@ -47,42 +47,49 @@ final class PongScene {
     private static final String MAGE_CLIP_POINT_RIGHT = "point on right";
     /** Длительность одноразовых клипов мага: 59 интервалов по 30 fps. */
     private static final double MAGE_FIGHT_SECONDS = 59d / 30d;
-    private static final float MAGE_REST_HEIGHT = 1.5f;
-    private static final float MAGE_HEIGHT = WorldScale.units(1.5f);
-    /** Маг сидит впереди центра трона, чтобы ноги не резались сиденьем. */
-    private static final float MAGE_Z = Hall.THRONE_Z + 0.55f;
-    /** Высота точки опоры сиденья в локальных координатах модели (метры). */
-    private static final float MAGE_SEAT_LOCAL_Z = 0.40f;
-    private static final float MAGE_BASE_Y = Hall.THRONE_SEAT_TOP_Y
-            - MAGE_SEAT_LOCAL_Z * (MAGE_HEIGHT / MAGE_REST_HEIGHT);
+    /** Рост мага по замеру rest-позы GLB: 1,50 м + 0,30 м по просьбе оператора. */
+    private static final float MAGE_REST_HEIGHT = 1.8f;
+    private static final float MAGE_HEIGHT = WorldScale.units(1.8f);
     /**
-     * Ладонь вытянутой руки в локальных координатах glTF (метры, рост 1,5 м)
+     * Маг сидит ближе к переднему краю сиденья: так он не упирается спиной и
+     * колпаком в спинку трона, а плащ уходит внутрь сиденья.
+     */
+    private static final float MAGE_Z = Hall.THRONE_Z + 0.80f;
+    /**
+     * Низ сапог в сидячей позе в локальных координатах GLB (метры, рост 1,8 м):
+     * по нему пятки ставятся ровно на пьедестал трона.
+     */
+    private static final float MAGE_BOOT_LOCAL_Y = 0.1994f;
+    private static final float MAGE_BASE_Y = Hall.THRONE_PEDESTAL_TOP_Y
+            - MAGE_BOOT_LOCAL_Y * (MAGE_HEIGHT / MAGE_REST_HEIGHT);
+    /**
+     * Ладонь вытянутой руки в локальных координатах glTF (метры, рост 1,8 м)
      * в середине удержания клипов {@code point on left}/{@code point on right}
      * (кадр 30 из 60). X — вправо по экрану, Y — вверх, Z — к камере.
      */
-    private static final float PALM_LEFT_X_LOCAL = 0.5346f;
-    private static final float PALM_LEFT_Y_LOCAL = 0.9513f;
-    private static final float PALM_LEFT_Z_LOCAL = 0.1697f;
-    private static final float PALM_RIGHT_X_LOCAL = -0.6341f;
-    private static final float PALM_RIGHT_Y_LOCAL = 1.0086f;
-    private static final float PALM_RIGHT_Z_LOCAL = 0.1428f;
+    private static final float PALM_LEFT_X_LOCAL = 0.6415f;
+    private static final float PALM_LEFT_Y_LOCAL = 1.1416f;
+    private static final float PALM_LEFT_Z_LOCAL = 0.2036f;
+    private static final float PALM_RIGHT_X_LOCAL = -0.7609f;
+    private static final float PALM_RIGHT_Y_LOCAL = 1.2103f;
+    private static final float PALM_RIGHT_Z_LOCAL = 0.1714f;
     /**
      * Глаза мага на лице под полями шляпы (разметка оператора): rest-точка
-     * поверхности модели в координатах glTF (метры, рост 1,5 м). Сфера глаза
+     * поверхности модели в координатах glTF (метры, рост 1,8 м). Сфера глаза
      * центрируется на поверхности — половина утоплена в лицо, половина видна.
      */
-    private static final float EYE_REST_X = 0.030f;
-    private static final float EYE_REST_Y = 1.1685f;
-    private static final float EYE_REST_Z = 0.1905f;
-    /** Радиус глаза в метрах модели (около 3 см в диаметре). */
-    private static final float EYE_RADIUS_M = 0.0155f;
+    private static final float EYE_REST_X = 0.036f;
+    private static final float EYE_REST_Y = 1.4022f;
+    private static final float EYE_REST_Z = 0.2286f;
+    /** Радиус глаза в метрах модели (около 3,7 см в диаметре). */
+    private static final float EYE_RADIUS_M = 0.0186f;
     /**
      * Запасные координаты глаз в сидячей позе (glTF, метры) — если модель не
      * нарисована или платформа не умеет вернуть скиннингованную точку.
      */
-    private static final float EYE_X_LOCAL = 0.030f;
-    private static final float EYE_Y_LOCAL = 1.163f;
-    private static final float EYE_Z_LOCAL = 0.124f;
+    private static final float EYE_X_LOCAL = 0.036f;
+    private static final float EYE_Y_LOCAL = 1.3956f;
+    private static final float EYE_Z_LOCAL = 0.1488f;
     /** Сколько искр летит от каждого глаза. */
     private static final int EYE_SPARKS = 10;
     /** Тлеющий след холодного мяча: короткий и тусклый, без пламени. */
