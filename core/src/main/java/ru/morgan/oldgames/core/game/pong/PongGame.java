@@ -41,9 +41,10 @@ public final class PongGame implements Game {
     private static final float MIN_BOUNCE_OFFSET = 0.09f;
     private static final float MAX_STEP_DISTANCE = PongArena.BALL_RADIUS * 0.5f;
     /**
-     * Пауза после гола: маг поднимает руку, огненное очко появляется на ладони,
-     * летит в HUD и только тогда прибавляется счёт. Длительность совпадает с
-     * клипом вручения очка, поэтому рука не обрывается на смене клипа.
+     * Пауза после гола: маг указывает рукой в сторону забившего, огненное очко
+     * появляется на ладони, летит в HUD и только тогда прибавляется счёт.
+     * Длительность совпадает с клипом указания, поэтому рука не обрывается на
+     * смене клипа.
      */
     private static final float POINT_DELAY = HudModel.AWARD_TOTAL_SECONDS;
     private static final float SERVE_DELAY = 0.9f;
@@ -396,6 +397,7 @@ public final class PongGame implements Game {
     private void launchServe() {
         phase = Phase.RALLY;
         context.hud().announce();
+        scene.onRoundStart(context.elapsedSeconds());
         boolean english = LANGUAGE_EN.equalsIgnoreCase(context.language());
         context.audio().play(english ? Audio.Cue.FIGHT_EN : Audio.Cue.FIGHT_RU);
         float direction;

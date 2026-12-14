@@ -15,8 +15,11 @@ public final class HudModel {
     public static final float AWARD_SPAWN_SECONDS = 0.30f;
     /** В этот момент очко долетает до HUD: тогда же игра прибавляет счёт. */
     public static final float AWARD_ARRIVAL_SECONDS = 1.25f;
-    /** Полная длительность сцены вручения очка (совпадает с клипом мага). */
-    public static final float AWARD_TOTAL_SECONDS = 1.8f;
+    /**
+     * Полная длительность сцены вручения очка: совпадает с клипом мага
+     * {@code point on left}/{@code point on right} — 59 интервалов по 30 fps.
+     */
+    public static final float AWARD_TOTAL_SECONDS = 59f / 30f;
 
     private String left = "";
     private String center = "";

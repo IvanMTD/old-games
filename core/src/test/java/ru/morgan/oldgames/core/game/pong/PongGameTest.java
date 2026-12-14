@@ -492,6 +492,51 @@ class PongGameTest {
     }
 
     @Test
+    void magePlaysFightClipAtStartOfEachRally() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        start(game, game.levelConfig(1L, 4), clock);
+        for (int tick = 0; tick < 60; tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+        String[] clip = new String[1];
+        game.render(recordingClip(clip), 1d);
+        assertEquals("fight", clip[0],
+                "в начале розыгрыша маг играет клип fight");
+
+        // Клип боя уже доиграл, а розыгрыш ещё идёт (гола не было).
+        clock.now += 59d / 30d + 0.2d;
+        game.render(recordingClip(clip), 1d);
+        assertEquals("siting pose", clip[0],
+                "после клипа боя маг снова сидит в покое");
+    }
+
+    /** Рендерер, запоминающий клип мага. */
+    private static Renderer recordingClip(String[] clip) {
+        return (Renderer) Proxy.newProxyInstance(Renderer.class.getClassLoader(),
+                new Class<?>[]{Renderer.class}, (proxy, method, args) -> {
+                    if ("hasAnimatedModel".equals(method.getName())) {
+                        return "dwarf_mage_animated".equals(args[0]);
+                    }
+                    if ("drawAnimatedModel".equals(method.getName())
+                            && "dwarf_mage_animated".equals(args[0])) {
+                        clip[0] = (String) args[6];
+                    }
+                    Class<?> type = method.getReturnType();
+                    if (type == boolean.class) {
+                        return false;
+                    }
+                    if (type == int.class) {
+                        return 0;
+                    }
+                    if (type == float.class) {
+                        return 0f;
+                    }
+                    return null;
+                });
+    }
+
+    @Test
     void scoreIsAddedWhenFirePointReachesHud() {
         PongGame game = new PongGame();
         TestClock clock = new TestClock();

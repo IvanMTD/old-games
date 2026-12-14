@@ -122,7 +122,7 @@ class PongSceneTest {
     }
 
     @Test
-    void mageSitsOnThroneAndRaisesTheScorersArm() {
+    void mageSitsOnThroneAndPointsAtTheScorer() {
         Calls calls = new Calls();
         calls.animatedModel = true;
         PongScene scene = new PongScene();
@@ -130,29 +130,50 @@ class PongSceneTest {
                 0f, 0f, 1.8f, 1d, false, true);
         assertEquals("dwarf_mage_animated", calls.animatedId,
                 "на троне сидит дворф-маг");
-        assertEquals("throne idle", calls.animatedClip,
+        assertEquals("siting pose", calls.animatedClip,
                 "в покое маг сидит на троне");
 
         scene.onGoal(1, 1d);
         scene.render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
                 0f, 0f, 1.8f, 1.5d, false, true);
-        assertEquals("grant right", calls.animatedClip,
-                "игроку слева — поднимается правая рука мага (левая сторона экрана)");
+        assertEquals("point on right", calls.animatedClip,
+                "игроку слева — правая рука мага указывает на левую сторону экрана");
         assertTrue(scene.awardAnchorX() < 0.5f,
-                "ладонь поднятой руки слева по экрану: " + scene.awardAnchorX());
+                "ладонь указывающей руки слева по экрану: " + scene.awardAnchorX());
 
         scene.onGoal(-1, 3d);
         scene.render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
                 0f, 0f, 1.8f, 3.5d, false, true);
-        assertEquals("grant left", calls.animatedClip,
-                "сопернику справа — поднимается левая рука мага (правая сторона экрана)");
+        assertEquals("point on left", calls.animatedClip,
+                "сопернику справа — левая рука мага указывает на правую сторону экрана");
         assertTrue(scene.awardAnchorX() > 0.5f,
-                "ладонь поднятой руки справа по экрану: " + scene.awardAnchorX());
+                "ладонь указывающей руки справа по экрану: " + scene.awardAnchorX());
 
         scene.render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
                 0f, 0f, 1.8f, 5.2d, false, true);
-        assertEquals("throne idle", calls.animatedClip,
-                "после клипа вручения маг возвращается к позе на троне");
+        assertEquals("siting pose", calls.animatedClip,
+                "после клипа указания маг возвращается к позе на троне");
+    }
+
+    @Test
+    void magePlaysFightAtStartOfRoundThenReturnsToIdle() {
+        Calls calls = new Calls();
+        calls.animatedModel = true;
+        PongScene scene = new PongScene();
+        scene.onRoundStart(1d);
+        scene.render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
+                0f, 0f, 1.8f, 1.2d, false, true);
+        assertEquals("fight", calls.animatedClip,
+                "в начале розыгрыша маг играет fight");
+        assertEquals(0.2d, calls.animatedTime, 1e-6d,
+                "клип боя идёт с момента начала розыгрыша");
+
+        scene.render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
+                0f, 0f, 1.8f, 3.2d, false, true);
+        assertEquals("siting pose", calls.animatedClip,
+                "после клипа боя маг возвращается к сидячей позе");
+        assertEquals(3.2d - 1d - 59d / 30d, calls.animatedTime, 1e-6d,
+                "idle продолжается с нейтральной позы, а не прыгает");
     }
 
     @Test

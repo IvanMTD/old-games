@@ -33,16 +33,20 @@ final class PongScene {
     /** Синий отсвет горящих глаз мага. */
     private static final int EYE_LIGHT = Hall.POINT_LIGHT_COUNT + 2;
     /**
-     * Дворф-маг на троне: тот же 34-костный скелет воина, посаженный на
-     * сиденье. Клипы — трёхсекундная петля {@code throne idle} и клипы
-     * {@code grant left}/{@code grant right} (1,8 с) с поднятой открытой
-     * ладонью вверх. Левый (+X) — сторона соперника справа по экрану, правый
-     * (−X) — сторона игрока слева.
+     * Дворф-маг на троне: исправленный риг оператора (42 кости) с сидячей
+     * позой. Клипы по 59 кадров при 30 fps (≈1,97 с): петля {@code siting
+     * pose} (сидячее дыхание), одноразовый {@code fight} в начале каждого
+     * розыгрыша и {@code point on left}/{@code point on right} — маг вытягивает
+     * левую (+X, правая сторона экрана) или правую (−X, левая сторона экрана)
+     * руку с открытой ладонью в сторону забившего.
      */
     private static final String MAGE_MODEL_ID = "dwarf_mage_animated";
-    private static final String MAGE_CLIP_IDLE = "throne idle";
-    private static final String MAGE_CLIP_GRANT_LEFT = "grant left";
-    private static final String MAGE_CLIP_GRANT_RIGHT = "grant right";
+    private static final String MAGE_CLIP_IDLE = "siting pose";
+    private static final String MAGE_CLIP_FIGHT = "fight";
+    private static final String MAGE_CLIP_POINT_LEFT = "point on left";
+    private static final String MAGE_CLIP_POINT_RIGHT = "point on right";
+    /** Длительность одноразовых клипов мага: 59 интервалов по 30 fps. */
+    private static final double MAGE_FIGHT_SECONDS = 59d / 30d;
     private static final float MAGE_REST_HEIGHT = 1.5f;
     private static final float MAGE_HEIGHT = WorldScale.units(1.5f);
     /** Маг сидит впереди центра трона, чтобы ноги не резались сиденьем. */
@@ -51,10 +55,17 @@ final class PongScene {
     private static final float MAGE_SEAT_LOCAL_Z = 0.40f;
     private static final float MAGE_BASE_Y = Hall.THRONE_SEAT_TOP_Y
             - MAGE_SEAT_LOCAL_Z * (MAGE_HEIGHT / MAGE_REST_HEIGHT);
-    /** Ладонь поднятой руки в локальных координатах glTF (метры, рост 1,5 м). */
-    private static final float PALM_X_LOCAL = 0.615f;
-    private static final float PALM_Y_LOCAL = 1.1107f;
-    private static final float PALM_Z_LOCAL = 0.1343f;
+    /**
+     * Ладонь вытянутой руки в локальных координатах glTF (метры, рост 1,5 м)
+     * в середине удержания клипов {@code point on left}/{@code point on right}
+     * (кадр 30 из 60). X — вправо по экрану, Y — вверх, Z — к камере.
+     */
+    private static final float PALM_LEFT_X_LOCAL = 0.5346f;
+    private static final float PALM_LEFT_Y_LOCAL = 0.9513f;
+    private static final float PALM_LEFT_Z_LOCAL = 0.1697f;
+    private static final float PALM_RIGHT_X_LOCAL = -0.6341f;
+    private static final float PALM_RIGHT_Y_LOCAL = 1.0086f;
+    private static final float PALM_RIGHT_Z_LOCAL = 0.1428f;
     /** Глаза мага под шапкой в локальных координатах glTF (метры, рост 1,5 м). */
     private static final float EYE_X_LOCAL = 0.038f;
     private static final float EYE_Y_LOCAL = 1.14f;
@@ -138,6 +149,7 @@ final class PongScene {
     private final Vector4f projectClip = new Vector4f();
     private int awardScorer;
     private double awardStartTime = Double.NaN;
+    private double fightStartTime = Double.NaN;
     private float anchorX = 0.5f;
     private float anchorY = 0.5f;
     private final GnomeState left = new GnomeState(-1f);
@@ -321,6 +333,11 @@ final class PongScene {
         awardStartTime = timeSeconds;
     }
 
+    /** Начало розыгрыша: маг один раз играет клип {@code fight}. */
+    void onRoundStart(double timeSeconds) {
+        fightStartTime = timeSeconds;
+    }
+
     /** Экранная точка ладони мага (доли окна) для огненного очка. */
     float awardAnchorX() {
         return anchorX;
@@ -344,10 +361,20 @@ final class PongScene {
             String clip = MAGE_CLIP_IDLE;
             double clipTime = timeSeconds;
             if (granting) {
-                // Сторона экрана: игрок слева — поднимается правая рука мага
-                // (локальный −X), соперник справа — левая (+X).
-                clip = awardScorer > 0 ? MAGE_CLIP_GRANT_RIGHT : MAGE_CLIP_GRANT_LEFT;
+                // Сторона экрана: игрок слева — правая рука мага (локальный
+                // −X), соперник справа — левая (+X).
+                clip = awardScorer > 0 ? MAGE_CLIP_POINT_RIGHT : MAGE_CLIP_POINT_LEFT;
                 clipTime = elapsed;
+            } else {
+                double fightElapsed = Double.isNaN(fightStartTime)
+                        ? -1d : timeSeconds - fightStartTime;
+                if (fightElapsed >= 0d && fightElapsed < MAGE_FIGHT_SECONDS) {
+                    clip = MAGE_CLIP_FIGHT;
+                    clipTime = fightElapsed;
+                } else if (fightElapsed >= MAGE_FIGHT_SECONDS) {
+                    // Клип боя вернулся в сидячую позу — idle начинается с неё.
+                    clipTime = fightElapsed - MAGE_FIGHT_SECONDS;
+                }
             }
             renderer.drawAnimatedModel(MAGE_MODEL_ID, 0f, MAGE_BASE_Y, MAGE_Z,
                     0f, MAGE_HEIGHT, clip, clipTime);
@@ -384,12 +411,13 @@ final class PongScene {
         float scale = MAGE_HEIGHT / MAGE_REST_HEIGHT;
         float t = (float) timeSeconds;
         if (scorer != 0) {
-            float x = -Math.signum(scorer) * PALM_X_LOCAL * scale;
-            float y = MAGE_BASE_Y + PALM_Y_LOCAL * scale;
-            float z = MAGE_Z + PALM_Z_LOCAL * scale;
+            float x = palmX(scorer) * scale;
+            float y = MAGE_BASE_Y + palmY(scorer) * scale;
+            float z = MAGE_Z + palmZ(scorer) * scale;
             mageLight.position().set(x, y + 0.18f, z + 0.12f);
             float rise = smoothstep(0.04f, 0.34f, (float) elapsed);
-            float fade = 1f - smoothstep(1.25f, 1.80f, (float) elapsed);
+            float fade = 1f - smoothstep(HudModel.AWARD_ARRIVAL_SECONDS,
+                    HudModel.AWARD_TOTAL_SECONDS, (float) elapsed);
             float flicker = 0.82f + 0.12f * (float) Math.sin(t * 17.3d)
                     + 0.06f * (float) Math.sin(t * 29.1d + 1.2d);
             mageLight.color().set(1.0f, 0.42f, 0.10f)
@@ -404,12 +432,26 @@ final class PongScene {
         eyeLight.color().set(0.10f, 0.34f, 0.95f).mul(0.42f * eyeFlicker);
     }
 
-    /** Проецирует ладонь поднятой руки мага в экранные доли окна. */
+    /** Ладонь указывающей руки мага: игрок слева — правая рука (−X),
+     * соперник справа — левая (+X). */
+    private static float palmX(int scorer) {
+        return scorer > 0 ? PALM_RIGHT_X_LOCAL : PALM_LEFT_X_LOCAL;
+    }
+
+    private static float palmY(int scorer) {
+        return scorer > 0 ? PALM_RIGHT_Y_LOCAL : PALM_LEFT_Y_LOCAL;
+    }
+
+    private static float palmZ(int scorer) {
+        return scorer > 0 ? PALM_RIGHT_Z_LOCAL : PALM_LEFT_Z_LOCAL;
+    }
+
+    /** Проецирует ладонь вытянутой руки мага в экранные доли окна. */
     private void projectAwardAnchor(Renderer renderer, int scorer) {
         float scale = MAGE_HEIGHT / MAGE_REST_HEIGHT;
-        float palmX = -Math.signum(scorer) * PALM_X_LOCAL * scale;
-        float palmY = MAGE_BASE_Y + PALM_Y_LOCAL * scale;
-        float palmZ = MAGE_Z + PALM_Z_LOCAL * scale;
+        float handX = palmX(scorer) * scale;
+        float handY = MAGE_BASE_Y + palmY(scorer) * scale;
+        float handZ = MAGE_Z + palmZ(scorer) * scale;
         Camera cam = hall.camera();
         cam.view(projectView);
         float aspect = renderer.viewAspect();
@@ -417,7 +459,7 @@ final class PongScene {
             aspect = 16f / 9f;
         }
         cam.projection(aspect, projectProj);
-        projectClip.set(palmX, palmY, palmZ, 1f).mul(projectView).mul(projectProj);
+        projectClip.set(handX, handY, handZ, 1f).mul(projectView).mul(projectProj);
         if (projectClip.w > 1e-4f) {
             float ndcX = projectClip.x / projectClip.w;
             float ndcY = projectClip.y / projectClip.w;

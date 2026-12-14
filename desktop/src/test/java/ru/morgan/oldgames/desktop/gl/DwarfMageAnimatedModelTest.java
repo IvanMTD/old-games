@@ -17,20 +17,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Дворф-маг из {@code assets/models/dwarf_mage_animated.glb}: меш из
- * {@code D:\BLENDER\dwarf-mage}, посаженный на тот же 34-костный скелет, что и
- * гномы-воины, со своими клипами трона.
+ * {@code D:\BLENDER\dwarf-mage} на исправленном риге оператора
+ * ({@code dwarf-mage-fix.blend}, 42 кости) с сидячей позой и четырьмя
+ * клипами: {@code siting pose}, {@code fight}, {@code point on left},
+ * {@code point on right}.
  */
 class DwarfMageAnimatedModelTest {
 
-    private static final String[] CLIPS = {"throne idle", "grant left", "grant right"};
+    private static final String[] CLIPS = {
+            "siting pose", "fight", "point on left", "point on right"
+    };
+    private static final float CLIP_SECONDS = 59f / 30f;
 
     @Test
     void loadsRigClipsAndAlbedo() throws Exception {
         SkinnedModelData data = SkinnedModelData.load(model());
 
         assertFalse(data.meshes().isEmpty(), "нет мешей со скелетом");
-        assertEquals(34, data.boneCount(),
-                "маг должен сидеть на 34-костном риге дворфа-воина");
+        assertEquals(42, data.boneCount(),
+                "маг должен сидеть на исправленном 42-костном риге оператора");
         for (String clip : CLIPS) {
             assertTrue(data.clipNames().contains(clip), "нет клипа " + clip);
         }
@@ -47,15 +52,16 @@ class DwarfMageAnimatedModelTest {
     }
 
     @Test
-    void skeletonMatchesTheWarrior() throws Exception {
-        SkinnedModelData player = SkinnedModelData.load(
-                model("player_trellis_animated.glb"));
+    void skeletonUsesTheFixedMageRig() throws Exception {
         SkinnedModelData mage = SkinnedModelData.load(model());
 
-        assertEquals(player.boneCount(), mage.boneCount(),
-                "у мага должен быть тот же скелет, что у дворфа-воина");
-        assertEquals(player.boneNames(), mage.boneNames(),
-                "имена костей мага должны совпадать с ригом воина");
+        for (String bone : new String[] {
+                "root", "root.005", "root.006",
+                "root.005_L.002", "root.005_R.002",
+                "root.004_L.001", "root.004_R.001"}) {
+            assertTrue(mage.boneNames().contains(bone),
+                    "в исправленном риге мага нет кости " + bone);
+        }
     }
 
     @Test
@@ -74,12 +80,10 @@ class DwarfMageAnimatedModelTest {
             assertFalse(Arrays.equals(first, second),
                     "клип " + name + " не двигает скелет");
         }
-        assertEquals(3.0f, data.clip("throne idle").duration(), 0.05f,
-                "клип трона — трёхсекундная петля");
-        assertEquals(1.8f, data.clip("grant left").duration(), 0.05f,
-                "клип вручения очка длится 1,8 с");
-        assertEquals(1.8f, data.clip("grant right").duration(), 0.05f,
-                "клип вручения очка длится 1,8 с");
+        for (String name : CLIPS) {
+            assertEquals(CLIP_SECONDS, data.clip(name).duration(), 0.05f,
+                    "клип " + name + " длится 59 кадров при 30 fps");
+        }
     }
 
     private static Path model() {
