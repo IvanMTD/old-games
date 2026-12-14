@@ -788,6 +788,9 @@ public final class GlRenderer implements Renderer, UiRenderer {
         private String blendClip;
         private double blendTime;
         private float blend;
+        private String turnBone;
+        private float turnYaw;
+        private float turnPitch;
         private final Matrix4f model = new Matrix4f();
     }
 
@@ -1353,6 +1356,24 @@ public final class GlRenderer implements Renderer, UiRenderer {
                                   String clip, double timeSeconds,
                                   String blendClip, double blendTime,
                                   float blend) {
+        queueAnimatedModel(id, x, y, z, yaw, height, clip, timeSeconds,
+                blendClip, blendTime, blend, null, 0f, 0f);
+    }
+
+    @Override
+    public void drawAnimatedModel(String id, float x, float y, float z,
+                                  float yaw, float height,
+                                  String clip, double timeSeconds,
+                                  String turnBone, float turnYaw, float turnPitch) {
+        queueAnimatedModel(id, x, y, z, yaw, height, clip, timeSeconds,
+                null, 0d, 0f, turnBone, turnYaw, turnPitch);
+    }
+
+    private void queueAnimatedModel(String id, float x, float y, float z,
+                                    float yaw, float height,
+                                    String clip, double timeSeconds,
+                                    String blendClip, double blendTime, float blend,
+                                    String turnBone, float turnYaw, float turnPitch) {
         SkinnedModel skinned = animatedModel(id);
         if (skinned == null || height <= 0f) {
             return;
@@ -1366,6 +1387,9 @@ public final class GlRenderer implements Renderer, UiRenderer {
         command.blendClip = blendClip;
         command.blendTime = blendTime;
         command.blend = Math.max(0f, Math.min(1f, blend));
+        command.turnBone = turnBone;
+        command.turnYaw = turnYaw;
+        command.turnPitch = turnPitch;
         // Нормализация как у .mesh: центр по X/Z, пол на Y=0, высота ровно height.
         command.model.identity().translate(x, y, z).rotateY(yaw).scale(scale)
                 .translate(-data.centerX(), -data.minY(), -data.centerZ());
@@ -1395,7 +1419,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
             }
             SkinnedModelData.Clip overlay = data.clip(command.blendClip);
             if (!data.surfacePoint(clip, command.time, overlay, command.blendTime,
-                    command.blend, localX, localY, localZ, out)) {
+                    command.blend, command.turnBone, command.turnYaw,
+                    command.turnPitch, localX, localY, localZ, out)) {
                 return false;
             }
             command.model.transformPosition(out);
@@ -1667,7 +1692,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 uploadMatrix(modelLocation, command.model);
                 GL20.glUniformMatrix4fv(bonesLocation, false,
                         skinned.pose(command.clip, command.time,
-                                command.blendClip, command.blendTime, command.blend));
+                                command.blendClip, command.blendTime, command.blend,
+                                command.turnBone, command.turnYaw, command.turnPitch));
                 for (int meshIndex = 0; meshIndex < skinned.meshCount(); meshIndex++) {
                     skinned.bind(meshIndex);
                     GL11.glDrawElements(GL11.GL_TRIANGLES,
@@ -1929,7 +1955,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
                 uploadMatrix(uniforms3d.get("uModel"), command.model);
                 GL20.glUniformMatrix4fv(bonesLocation, false,
                         skinned.pose(command.clip, command.time,
-                                command.blendClip, command.blendTime, command.blend));
+                                command.blendClip, command.blendTime, command.blend,
+                                command.turnBone, command.turnYaw, command.turnPitch));
                 for (int meshIndex = 0; meshIndex < skinned.meshCount(); meshIndex++) {
                     skinned.bind(meshIndex);
                     GL11.glDrawElements(GL11.GL_TRIANGLES,

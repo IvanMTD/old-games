@@ -492,6 +492,114 @@ class PongGameTest {
     }
 
     @Test
+    void mageConjuresNewBallIntoCenterEveryRally() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        RecordingAudio audio = new RecordingAudio();
+        BasicGameContext context = start(game, game.levelConfig(1L, 4), clock,
+                audio, "ru");
+
+        game.update(STEP, InputState.IDLE);
+        assertEquals(1, audio.count(Audio.Cue.FIGHT_RU),
+                "розыгрыш начинается с голоса мага");
+        assertFalse(game.debugBallVisible(),
+                "пока маг вскидывает руку, новый мяч ещё не появился");
+        assertEquals(PongArena.CONJURE_X, game.debugBallX(), 1e-3f,
+                "мяч создаётся у руки мага");
+        assertEquals(PongArena.CONJURE_Z, game.debugBallY(), 1e-3f);
+
+        for (int tick = 0; tick < 17; tick++) {
+            game.update(STEP, InputState.IDLE);
+        }
+        assertTrue(game.debugBallVisible(),
+                "мяч появляется в ладони и летит в центр арены");
+        assertTrue(game.debugBallY() > PongArena.CONJURE_Z
+                        && game.debugBallY() < 0f,
+                "мяч летит из руки мага к центру: " + game.debugBallY());
+        assertEquals(0f, game.debugVelocityX(),
+                "пока мяч не в центре, подача не началась");
+
+        for (int tick = 0; tick < 60 && game.debugVelocityX() == 0f; tick++) {
+            game.update(STEP, InputState.IDLE);
+        }
+        assertNotEquals(0f, game.debugVelocityX(),
+                "мяч долетел до центра и разыгрывается");
+        assertEquals(0f, game.debugBallX(), 1e-3f,
+                "подача стартует из центра арены");
+        assertEquals(0f, game.debugBallY(), 1e-3f);
+        assertEquals(PongArena.BALL_CENTER_Y, game.debugBallHeight(), 1e-3f);
+
+        // После гола следующий розыгрыш снова начинается с мяча в руке мага.
+        game.debugPlaceAi(-PongArena.HALF_WIDTH);
+        game.debugBeginRally(PongArena.HALF_LENGTH - 0.5f, 0f, 14f, 0f);
+        for (int tick = 0; tick < 400 && audio.count(Audio.Cue.FIGHT_RU) < 2;
+             tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertEquals(2, audio.count(Audio.Cue.FIGHT_RU),
+                "каждый новый розыгрыш начинается с голоса мага");
+        assertEquals(PongArena.CONJURE_X, game.debugBallX(), 1e-3f,
+                "новый мяч снова создаётся у руки мага");
+        assertEquals(PongArena.CONJURE_Z, game.debugBallY(), 1e-3f);
+    }
+
+    @Test
+    void serveGoesToTheSideThatDidNotMiss() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        RecordingAudio audio = new RecordingAudio();
+        BasicGameContext context = start(game, game.levelConfig(1L, 4), clock,
+                audio, "ru");
+
+        for (int tick = 0; tick < 120 && game.debugVelocityX() == 0f; tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertNotEquals(0f, game.debugVelocityX(),
+                "первая подача разыгрывается");
+        assertEquals(1, audio.count(Audio.Cue.FIGHT_RU));
+
+        // Противник пропустил — игрок забил: следующий мяч летит игроку.
+        game.debugPlaceAi(-PongArena.HALF_WIDTH);
+        game.debugBeginRally(PongArena.HALF_LENGTH - 0.5f, 0f, 14f, 0f);
+        for (int tick = 0; tick < 60 && !context.hud().awardActive(); tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertTrue(context.hud().awardActive(), "противник пропустил мяч");
+        waitNextServe(game, clock, audio, 2);
+        assertTrue(game.debugVelocityX() < 0f,
+                "после пропуска противника мяч летит игроку: "
+                        + game.debugVelocityX());
+
+        // Игрок пропустил — противник забил: следующий мяч летит противнику.
+        game.debugPlacePlayer(PongArena.HALF_WIDTH);
+        game.debugBeginRally(-PongArena.HALF_LENGTH + 0.5f, 0f, -14f, 0f);
+        for (int tick = 0; tick < 60 && !context.hud().awardActive(); tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertTrue(context.hud().awardActive(), "игрок пропустил мяч");
+        waitNextServe(game, clock, audio, 3);
+        assertTrue(game.debugVelocityX() > 0f,
+                "после пропуска игрока мяч летит противнику: "
+                        + game.debugVelocityX());
+    }
+
+    /** Дожидается следующего розыгрыша: голос мага и отрыв мяча из центра. */
+    private static void waitNextServe(PongGame game, TestClock clock,
+                                      RecordingAudio audio, int voiceCount) {
+        for (int tick = 0; tick < 400 && audio.count(Audio.Cue.FIGHT_RU) < voiceCount;
+             tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertEquals(voiceCount, audio.count(Audio.Cue.FIGHT_RU),
+                "новый розыгрыш должен начаться с голоса мага");
+        for (int tick = 0; tick < 120 && game.debugVelocityX() == 0f; tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertNotEquals(0f, game.debugVelocityX(),
+                "новая подача должна уйти из центра");
+    }
+
+    @Test
     void magePlaysFightClipAtStartOfEachRally() {
         PongGame game = new PongGame();
         TestClock clock = new TestClock();

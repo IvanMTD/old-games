@@ -180,6 +180,61 @@ class PongSceneTest {
     }
 
     @Test
+    void mageHandBurstsFlameWhenConjuringNewBall() {
+        Calls calls = new Calls();
+        PongScene scene = new PongScene();
+        scene.onRoundStart(1d);
+        // Запасная точка руки (без платформы скиннинга) — точка создания мяча.
+        scene.render(calls.renderer(), PongArena.CONJURE_X, PongArena.CONJURE_Y,
+                PongArena.CONJURE_Z, 0f, 0f, 1.8f, 1.15d, false, false, false);
+        assertFalse(calls.flamesNearBall(PongArena.CONJURE_X,
+                        PongArena.CONJURE_Z).isEmpty(),
+                "в начале розыгрыша из поднятой руки мага вырывается пламя");
+        float lit = calls.lastLighting()
+                .pointLight(Hall.POINT_LIGHT_COUNT + 1).color().x;
+        assertTrue(lit > 0.5f,
+                "пламя в руке подсвечивает мага: " + lit);
+
+        Calls later = new Calls();
+        scene.render(later.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
+                0f, 0f, 1.8f, 1d + 1.05d, false, false, true);
+        assertTrue(later.flamesNearBall(PongArena.CONJURE_X,
+                        PongArena.CONJURE_Z).isEmpty(),
+                "после короткой вспышки пламя из руки гаснет");
+    }
+
+    @Test
+    void mageHeadFollowsBallWithSlightLag() {
+        Calls calls = new Calls();
+        PongScene scene = new PongScene();
+        double time = 1d;
+        for (int frame = 0; frame < 60; frame++) {
+            scene.render(calls.renderer(), -8f, PongArena.BALL_CENTER_Y, 0f,
+                    0f, 0f, 1.8f, time, false, true);
+            time += 1d / 60d;
+        }
+        assertTrue(scene.headYaw() < -0.15f,
+                "мяч слева — голова повёрнута к нему: " + scene.headYaw());
+        assertTrue(scene.headPitch() > 0f,
+                "голова чуть опущена к мячу на столе: " + scene.headPitch());
+
+        float before = scene.headYaw();
+        scene.render(calls.renderer(), 8f, PongArena.BALL_CENTER_Y, 0f,
+                0f, 0f, 1.8f, time, false, true);
+        time += 1d / 60d;
+        assertEquals(before, scene.headYaw(), 0.05f,
+                "голова поворачивается за мячом с запаздыванием, а не мгновенно");
+
+        for (int frame = 0; frame < 60; frame++) {
+            scene.render(calls.renderer(), 8f, PongArena.BALL_CENTER_Y, 0f,
+                    0f, 0f, 1.8f, time, false, true);
+            time += 1d / 60d;
+        }
+        assertTrue(scene.headYaw() > 0.15f,
+                "мяч справа — голова поворачивается вправо: " + scene.headYaw());
+    }
+
+    @Test
     void mageEyesBurnWithBlueFire() {
         Calls calls = new Calls();
         new PongScene().render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,

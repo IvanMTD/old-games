@@ -592,6 +592,11 @@ final class SkinnedModelData {
      * не короче {@code boneCount() * 16}.
      */
     void evaluate(Clip clip, double timeSeconds, float[] out) {
+        evaluate(clip, timeSeconds, null, 0f, 0f, out);
+    }
+
+    private void evaluate(Clip clip, double timeSeconds, String turnBone,
+                          float turnYaw, float turnPitch, float[] out) {
         float time = clip == null ? 0f : (float) (timeSeconds % clip.duration());
         for (int index = 0; index < nodes.size(); index++) {
             NodeData node = nodes.get(index);
@@ -608,7 +613,7 @@ final class SkinnedModelData {
             }
             local[index].translationRotateScale(translation, rotation, scale);
         }
-        finish(out);
+        finish(out, turnNode(turnBone), turnYaw, turnPitch);
     }
 
     /**
@@ -617,16 +622,29 @@ final class SkinnedModelData {
      */
     void evaluateBlend(Clip first, double firstTime, Clip second, double secondTime,
                        float blend, float[] out) {
+        evaluateBlend(first, firstTime, second, secondTime, blend,
+                null, 0f, 0f, out);
+    }
+
+    /**
+     * То же смешивание, но после него выбранная кость ({@code turnBone})
+     * и её потомки дополнительно поворачиваются вокруг сустава в мировых осях
+     * модели: {@code turnYaw} вокруг вертикали, {@code turnPitch} — наклон
+     * вперёд (вниз). Нужно для следящей за мячом головы мага.
+     */
+    void evaluateBlend(Clip first, double firstTime, Clip second, double secondTime,
+                       float blend, String turnBone, float turnYaw, float turnPitch,
+                       float[] out) {
         if (first == null) {
-            evaluate(second, secondTime, out);
+            evaluate(second, secondTime, turnBone, turnYaw, turnPitch, out);
             return;
         }
         if (second == null || blend <= 0f) {
-            evaluate(first, firstTime, out);
+            evaluate(first, firstTime, turnBone, turnYaw, turnPitch, out);
             return;
         }
         if (blend >= 1f) {
-            evaluate(second, secondTime, out);
+            evaluate(second, secondTime, turnBone, turnYaw, turnPitch, out);
             return;
         }
         float f = blend;
@@ -657,7 +675,7 @@ final class SkinnedModelData {
             firstScale.lerp(secondScale, f);
             local[index].translationRotateScale(firstTranslation, firstRotation, firstScale);
         }
-        finish(out);
+        finish(out, turnNode(turnBone), turnYaw, turnPitch);
     }
 
     /**
@@ -668,6 +686,15 @@ final class SkinnedModelData {
      */
     boolean surfacePoint(Clip first, double firstTime, Clip second,
                          double secondTime, float blend,
+                         float x, float y, float z, Vector3f out) {
+        return surfacePoint(first, firstTime, second, secondTime, blend,
+                null, 0f, 0f, x, y, z, out);
+    }
+
+    /** То же с дополнительным поворотом кости {@code turnBone}. */
+    boolean surfacePoint(Clip first, double firstTime, Clip second,
+                         double secondTime, float blend,
+                         String turnBone, float turnYaw, float turnPitch,
                          float x, float y, float z, Vector3f out) {
         String key = Math.round(x * ANCHOR_SCALE) + ":"
                 + Math.round(y * ANCHOR_SCALE) + ":"
@@ -680,7 +707,8 @@ final class SkinnedModelData {
             }
             surfaceAnchors.put(key, anchor);
         }
-        evaluateBlend(first, firstTime, second, secondTime, blend, queryScratch);
+        evaluateBlend(first, firstTime, second, secondTime, blend,
+                turnBone, turnYaw, turnPitch, queryScratch);
         out.set(0f, 0f, 0f);
         Vector3f point = new Vector3f(x, y, z);
         Vector3f skinned = new Vector3f();
@@ -725,12 +753,42 @@ final class SkinnedModelData {
     }
 
     private void finish(float[] out) {
+        finish(out, -1, 0f, 0f);
+    }
+
+    private int turnNode(String turnBone) {
+        if (turnBone == null) {
+            return -1;
+        }
+        Integer node = nodeByName.get(turnBone);
+        return node == null ? -1 : node;
+    }
+
+    private void finish(float[] out, int turnNode, float turnYaw, float turnPitch) {
         for (int index = 0; index < nodes.size(); index++) {
             int parent = nodes.get(index).parent();
             if (parent < 0) {
                 global[index].set(local[index]);
             } else {
                 global[index].set(global[parent]).mul(local[index]);
+            }
+        }
+        if (turnNode >= 0 && (turnYaw != 0f || turnPitch != 0f)) {
+            // Поворот вокруг сустава выбранной кости в мировых осях модели:
+            // вершины, привязанные к голове, поворачиваются вместе с ней.
+            Vector3f pivot = global[turnNode].getTranslation(new Vector3f());
+            Matrix4f rotation = new Matrix4f()
+                    .translation(pivot)
+                    .rotateY(turnYaw)
+                    .rotateX(turnPitch)
+                    .translate(-pivot.x, -pivot.y, -pivot.z);
+            Matrix4f current = new Matrix4f();
+            for (int index = 0; index < nodes.size(); index++) {
+                if (!isDescendant(index, turnNode)) {
+                    continue;
+                }
+                current.set(global[index]);
+                global[index].set(rotation).mul(current);
             }
         }
         for (int bone = 0; bone < bones.size(); bone++) {
@@ -744,6 +802,17 @@ final class SkinnedModelData {
             }
             boneMatrices[bone].get(out, bone * 16);
         }
+    }
+
+    private boolean isDescendant(int index, int ancestor) {
+        int current = index;
+        while (current >= 0) {
+            if (current == ancestor) {
+                return true;
+            }
+            current = nodes.get(current).parent();
+        }
+        return false;
     }
 
     private static void sampleVector(VectorKey[] keys, float time, Vector3f out) {

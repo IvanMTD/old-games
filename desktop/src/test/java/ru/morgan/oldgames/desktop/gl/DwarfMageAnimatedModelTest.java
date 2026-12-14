@@ -68,6 +68,37 @@ class DwarfMageAnimatedModelTest {
     }
 
     @Test
+    void headBoneTurnMovesTheFace() throws Exception {
+        SkinnedModelData data = SkinnedModelData.load(model());
+        assertTrue(data.boneNames().contains("root.006"),
+                "в риге мага нет кости головы root.006");
+        SkinnedModelData.Clip idle = data.clip("siting pose");
+        Vector3f base = new Vector3f();
+        Vector3f turned = new Vector3f();
+        Vector3f pitched = new Vector3f();
+        assertTrue(data.surfacePoint(idle, 1d, null, 0d, 0f,
+                -0.036f, 1.4022f, 0.2286f, base));
+        assertTrue(data.surfacePoint(idle, 1d, null, 0d, 0f,
+                "root.006", 0.30f, 0f,
+                -0.036f, 1.4022f, 0.2286f, turned));
+        assertTrue(data.surfacePoint(idle, 1d, null, 0d, 0f,
+                "root.006", 0f, 0.12f,
+                -0.036f, 1.4022f, 0.2286f, pitched));
+        assertTrue(turned.distance(base) > 0.02f,
+                "поворот головы по вертикали двигает лицо и глаза");
+        assertTrue(pitched.distance(base) > 0.005f,
+                "наклон головы двигает лицо и глаза");
+
+        float[] pose = new float[data.boneCount() * 16];
+        data.evaluateBlend(data.clip("fight"), 0.5d, null, 0d, 0f,
+                "root.006", 0.25f, 0.10f, pose);
+        for (float value : pose) {
+            assertTrue(Float.isFinite(value),
+                    "после поворота головы в матрицах костей NaN/Infinity");
+        }
+    }
+
+    @Test
     void clipsMoveTheSkeletonWithoutNaN() throws Exception {
         SkinnedModelData data = SkinnedModelData.load(model());
         for (String name : CLIPS) {

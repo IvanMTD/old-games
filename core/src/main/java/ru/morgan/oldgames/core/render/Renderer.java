@@ -200,6 +200,20 @@ public interface Renderer {
         drawAnimatedModel(id, x, y, z, yaw, height, clip, timeSeconds);
     }
 
+    /**
+     * Скелетная модель с дополнительным поворотом одной кости вокруг её
+     * сустава в мировых осях модели: {@code turnYaw} — вокруг вертикали
+     * (вправо положительный), {@code turnPitch} — наклон вперёд/вниз
+     * (вниз положительный). Нужен, чтобы маг следил головой за мячом поверх
+     * клипа. Платформы без скелетной анимации пропускают поворот.
+     */
+    default void drawAnimatedModel(String id, float x, float y, float z,
+                                   float yaw, float height,
+                                   String clip, double timeSeconds,
+                                   String turnBone, float turnYaw, float turnPitch) {
+        drawAnimatedModel(id, x, y, z, yaw, height, clip, timeSeconds);
+    }
+
     /** Доступна ли скелетная модель (файл найден и разобран). */
     default boolean hasAnimatedModel(String id) {
         return false;

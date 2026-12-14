@@ -83,6 +83,29 @@ final class PongScene {
     private static final float EYE_REST_Z = 0.2286f;
     /** Радиус глаза в метрах модели (около 3,7 см в диаметре). */
     private static final float EYE_RADIUS_M = 0.0186f;
+    /** Кость головы мага в его риге: её поворачиваем вслед за мячом. */
+    private static final String MAGE_HEAD_BONE = "root.006";
+    /**
+     * Ладонь поднятой левой руки мага в rest-координатах GLB (метры): точка
+     * привязывается к ближайшей вершине меша и в клипе {@code fight} следует
+     * за рукой. Отсюда вырывается пламя и появляется новый мяч.
+     */
+    private static final float MAGE_HAND_REST_X = 0.5010f;
+    private static final float MAGE_HAND_REST_Y = 1.1766f;
+    private static final float MAGE_HAND_REST_Z = -0.0295f;
+    /** Сколько длится вспышка пламени из руки в начале розыгрыша. */
+    private static final float CONJURE_FLAME_SECONDS = 0.9f;
+    /** Следящая за мячом голова: пределы поворота и пружина с запаздыванием. */
+    private static final float HEAD_YAW_MAX = 0.30f;
+    private static final float HEAD_PITCH_DOWN_MAX = 0.22f;
+    private static final float HEAD_PITCH_UP_MAX = 0.10f;
+    private static final float HEAD_STIFFNESS = 24f;
+    private static final float HEAD_DAMPING = 2f * (float) Math.sqrt(HEAD_STIFFNESS);
+    /** Высота и глубина головы мага в мировых координатах для наведения. */
+    private static final float HEAD_WORLD_Y = MAGE_BASE_Y
+            + 1.35f * (MAGE_HEIGHT / MAGE_REST_HEIGHT);
+    private static final float HEAD_WORLD_Z = MAGE_Z
+            + 0.07f * (MAGE_HEIGHT / MAGE_REST_HEIGHT);
     /**
      * Запасные координаты глаз в сидячей позе (glTF, метры) — если модель не
      * нарисована или платформа не умеет вернуть скиннингованную точку.
@@ -130,6 +153,7 @@ final class PongScene {
     private static final float RIPPLE_SPREAD = 3.4f;
     /** За краем стола тени уже не на что падать. */
     private static final float SHADOW_MAX_X = 10.45f;
+    private static final float SHADOW_MAX_Z = 6.45f;
     /**
      * Клипы {@code beating} и {@code super strike} — по 40 кадров при 30 fps
      * (1,33 с). Клип играет один раз от начала до конца, поэтому у отбивания и
@@ -168,6 +192,12 @@ final class PongScene {
             new Vector3f(), new Vector3f(), 14f);
     private final Vector3f eyeLeft = new Vector3f();
     private final Vector3f eyeRight = new Vector3f();
+    private final Vector3f mageHand = new Vector3f(PongArena.CONJURE_X,
+            PongArena.CONJURE_Y, PongArena.CONJURE_Z);
+    private float headYaw;
+    private float headYawVelocity;
+    private float headPitch;
+    private float headPitchVelocity;
     private final Matrix4f projectView = new Matrix4f();
     private final Matrix4f projectProj = new Matrix4f();
     private final Vector4f projectClip = new Vector4f();
@@ -199,12 +229,25 @@ final class PongScene {
     void render(Renderer renderer, float ballX, float ballHeight, float ballY,
                 float playerY, float aiY, float paddleHalfHeight, double timeSeconds,
                 boolean superShot, boolean burning) {
+        render(renderer, ballX, ballHeight, ballY, playerY, aiY, paddleHalfHeight,
+                timeSeconds, superShot, burning, true);
+    }
+
+    void render(Renderer renderer, float ballX, float ballHeight, float ballY,
+                float playerY, float aiY, float paddleHalfHeight, double timeSeconds,
+                boolean superShot, boolean burning, boolean ballVisible) {
         lastRenderTime = timeSeconds;
-        updateBallLight(ballX, ballHeight, ballY, timeSeconds, superShot, burning);
-        updateTrail(ballX, ballHeight, ballY, timeSeconds, superShot, burning);
         float dt = hasPreviousFrame
                 ? (float) (timeSeconds - previousTime) : 0f;
         dt = Math.max(0f, Math.min(0.1f, dt));
+        updateHeadLook(ballX, ballHeight, ballY, dt);
+        updateBallLight(ballX, ballHeight, ballY, timeSeconds, superShot, burning);
+        if (ballVisible) {
+            updateTrail(ballX, ballHeight, ballY, timeSeconds, superShot, burning);
+        } else {
+            trail.clear();
+            hasLast = false;
+        }
         camera.update(ballX, dt);
         hall.setupPongCamera(camera.yaw(), camera.lift());
         left.update(dt, playerY);
@@ -224,10 +267,40 @@ final class PongScene {
         drawBashSparks(renderer);
         drawWallRipples(renderer, timeSeconds);
 
+        if (!ballVisible) {
+            return;
+        }
         drawBallShadow(renderer, ballX, ballHeight, ballY);
         drawTrail(renderer, timeSeconds);
         drawFireball(renderer, ballX, ballHeight, ballY, timeSeconds, superShot,
                 burning);
+    }
+
+    /**
+     * Маг следит головой за мячом с небольшим запаздыванием: цель — угол на
+     * мяч от лица мага, ограниченный парой десятков градусов, а пружина
+     * критически задемпфирована, как у камеры. Пока мяча нет (отсчёт), голова
+     * спокойно смотрит в центр арены.
+     */
+    private void updateHeadLook(float ballX, float ballHeight, float ballY, float dt) {
+        float dx = ballX;
+        float dz = ballY - HEAD_WORLD_Z;
+        float horizontal = (float) Math.sqrt(dx * dx + dz * dz);
+        float targetYaw = clamp((float) Math.atan2(dx, Math.max(2.5f, dz)),
+                -HEAD_YAW_MAX, HEAD_YAW_MAX);
+        float targetPitch = clamp((float) Math.atan2(HEAD_WORLD_Y - ballHeight,
+                Math.max(1e-3f, horizontal)),
+                -HEAD_PITCH_UP_MAX, HEAD_PITCH_DOWN_MAX);
+        float yawAccel = (targetYaw - headYaw) * HEAD_STIFFNESS
+                - headYawVelocity * HEAD_DAMPING;
+        headYawVelocity += yawAccel * dt;
+        headYaw += headYawVelocity * dt;
+        headYaw = clamp(headYaw, -HEAD_YAW_MAX, HEAD_YAW_MAX);
+        float pitchAccel = (targetPitch - headPitch) * HEAD_STIFFNESS
+                - headPitchVelocity * HEAD_DAMPING;
+        headPitchVelocity += pitchAccel * dt;
+        headPitch += headPitchVelocity * dt;
+        headPitch = clamp(headPitch, -HEAD_PITCH_UP_MAX, HEAD_PITCH_DOWN_MAX);
     }
 
     /** Короткая вспышка искр на кромке щита в момент отбивания. */
@@ -293,8 +366,8 @@ final class PongScene {
      */
     private void drawBallShadow(Renderer renderer, float ballX,
                                 float ballHeight, float ballY) {
-        if (Math.abs(ballX) > SHADOW_MAX_X) {
-            // Гол: мяч улетел за стол, падать тени некуда.
+        if (Math.abs(ballX) > SHADOW_MAX_X || Math.abs(ballY) > SHADOW_MAX_Z) {
+            // Гол или полёт из руки мага: мяч вне стола, падать тени некуда.
             return;
         }
         float lift = Math.max(0f, ballHeight - PongArena.BALL_GROUND_Y);
@@ -357,9 +430,21 @@ final class PongScene {
         awardStartTime = timeSeconds;
     }
 
-    /** Начало розыгрыша: маг один раз играет клип {@code fight}. */
+    /**
+     * Начало розыгрыша: маг один раз играет клип {@code fight}, из поднятой
+     * руки вырывается пламя, и в ладони вспыхивает новый мяч.
+     */
     void onRoundStart(double timeSeconds) {
         fightStartTime = timeSeconds;
+    }
+
+    /** Куда сейчас смотрит голова мага (для тестов). */
+    float headYaw() {
+        return headYaw;
+    }
+
+    float headPitch() {
+        return headPitch;
     }
 
     /** Экранная точка ладони мага (доли окна) для огненного очка. */
@@ -400,12 +485,107 @@ final class PongScene {
         boolean drawn = renderer.hasAnimatedModel(MAGE_MODEL_ID);
         if (drawn) {
             renderer.drawAnimatedModel(MAGE_MODEL_ID, 0f, MAGE_BASE_Y, MAGE_Z,
-                    0f, MAGE_HEIGHT, clip, clipTime);
+                    0f, MAGE_HEIGHT, clip, clipTime,
+                    MAGE_HEAD_BONE, headYaw, headPitch);
         }
         resolveEyePositions(renderer, drawn);
+        resolveMageHand(renderer, drawn);
         updateMageLights(granting ? awardScorer : 0, granting ? elapsed : 0d,
                 timeSeconds);
         drawMageEyes(renderer, timeSeconds);
+        drawConjureFlame(renderer, timeSeconds);
+    }
+
+    /**
+     * Мировая точка ладони поднятой руки мага в текущем клипе: привязана к
+     * вершине меша, как и глаза. Без платформы скиннинга — запасная точка
+     * создания мяча у руки.
+     */
+    private void resolveMageHand(Renderer renderer, boolean drawn) {
+        if (drawn && renderer.animatedSurfacePoint(MAGE_MODEL_ID,
+                MAGE_HAND_REST_X, MAGE_HAND_REST_Y, MAGE_HAND_REST_Z, mageHand)) {
+            return;
+        }
+        mageHand.set(PongArena.CONJURE_X, PongArena.CONJURE_Y, PongArena.CONJURE_Z);
+    }
+
+    /**
+     * Пламя из поднятой руки мага в начале розыгрыша: ореол, языки огня и
+     * рой искр, вылетающих из ладони. Живёт первую часть розыгрыша —
+     * пока маг создаёт новый мяч и отпускает его в центр арены.
+     */
+    private void drawConjureFlame(Renderer renderer, double timeSeconds) {
+        float envelope = conjureEnvelope(timeSeconds);
+        if (envelope <= 0f) {
+            return;
+        }
+        double rawElapsed = timeSeconds - fightStartTime;
+        float elapsed = (float) Math.max(0d, rawElapsed);
+        float t = (float) timeSeconds;
+        float flicker = 0.84f + 0.10f * (float) Math.sin(t * 19.3d)
+                + 0.06f * (float) Math.sin(t * 31.7d + 0.8d);
+        float grow = 0.45f + 0.55f * smoothstep(0f, 0.18f, elapsed);
+        float hx = mageHand.x;
+        float hy = mageHand.y;
+        // Пламя вырывается перед ладонью (к камере), а не внутри корпуса:
+        // спрайты с глубиной иначе прячутся за рукой и плащом мага.
+        float hz = mageHand.z + 0.95f;
+
+        // Тёплый ореол вокруг ладони и яркое ядро пламени.
+        renderer.drawSprite(hx, hy + 0.08f, hz,
+                1.70f * grow, 1.45f * grow, Sprite.GLOW,
+                1.0f, 0.45f, 0.12f, 0.75f * envelope * flicker);
+        renderer.drawSprite(hx, hy, hz + 0.02f,
+                0.70f * grow, 0.70f * grow, Sprite.GLOW,
+                1.0f, 0.84f, 0.44f, 0.90f * envelope);
+
+        // Языки пламени вырываются вверх и в стороны от ладони.
+        renderer.drawSprite(hx, hy + 0.42f * grow, hz,
+                0.86f * grow, 1.65f * grow * flicker, Sprite.FLAME,
+                1.0f, 0.55f, 0.14f, 0.94f * envelope);
+        renderer.drawSprite(hx - 0.16f, hy + 0.24f * grow, hz + 0.02f,
+                0.54f * grow, 1.05f * grow, Sprite.FLAME,
+                1.0f, 0.78f, 0.34f, 0.86f * envelope);
+        renderer.drawSprite(hx + 0.20f, hy + 0.30f * grow, hz,
+                0.48f * grow, 0.96f * grow * flicker, Sprite.FLAME,
+                1.0f, 0.68f, 0.24f, 0.82f * envelope);
+        renderer.drawSprite(hx + 0.02f, hy + 0.16f, hz + 0.05f,
+                0.38f * grow, 0.74f * grow, Sprite.FLAME,
+                1.0f, 0.94f, 0.60f, 0.86f * envelope);
+
+        // Искры: детерминированный рой, вылетающий из ладони вверх и в стороны.
+        for (int i = 0; i < 14; i++) {
+            float seed = 17f + i * 23.0f;
+            float phase = hash01(seed, 12.9898d, 43758.5453d);
+            float speed = 0.80f + 0.60f * hash01(seed, 78.233d, 12345.678d);
+            float progress = frac(elapsed * speed + phase);
+            float angle = (float) (phase * Math.PI * 2d);
+            float dist = 0.15f + 0.95f * progress;
+            float sx = hx + (float) Math.cos(angle) * dist * 0.85f;
+            float sy = hy + 0.06f + dist * (0.65f + 0.55f * progress);
+            float sz = hz + (float) Math.sin(angle) * dist * 0.34f;
+            float size = 0.100f * (1f - 0.45f * progress) + 0.02f;
+            float alpha = (1f - progress) * envelope * 0.92f;
+            float white = hash01(seed, 91.7d, 9182.73d);
+            renderer.drawSprite(sx, sy, sz, size, size, Sprite.GLOW,
+                    1.0f, 0.55f + 0.32f * white, 0.16f + 0.28f * white, alpha);
+        }
+    }
+
+    /** Яркость вспышки пламени из руки в начале розыгрыша (0..1). */
+    private float conjureEnvelope(double timeSeconds) {
+        if (Double.isNaN(fightStartTime)) {
+            return 0f;
+        }
+        double rawElapsed = timeSeconds - fightStartTime;
+        if (rawElapsed < 0d || rawElapsed >= CONJURE_FLAME_SECONDS) {
+            return 0f;
+        }
+        float elapsed = (float) rawElapsed;
+        float rise = smoothstep(0f, 0.12f, elapsed);
+        float fade = 1f - smoothstep(CONJURE_FLAME_SECONDS * 0.45f,
+                CONJURE_FLAME_SECONDS, elapsed);
+        return rise * fade;
     }
 
     /**
@@ -524,7 +704,17 @@ final class PongScene {
             mageLight.color().set(1.0f, 0.42f, 0.10f)
                     .mul(1.8f * rise * fade * flicker);
         } else {
-            mageLight.color().set(0f, 0f, 0f);
+            float conjure = conjureEnvelope(timeSeconds);
+            if (conjure > 0f) {
+                mageLight.position().set(mageHand.x, mageHand.y + 0.18f,
+                        mageHand.z + 0.12f);
+                float flicker = 0.82f + 0.12f * (float) Math.sin(t * 17.3d)
+                        + 0.06f * (float) Math.sin(t * 29.1d + 1.2d);
+                mageLight.color().set(1.0f, 0.48f, 0.12f)
+                        .mul(2.6f * conjure * flicker);
+            } else {
+                mageLight.color().set(0f, 0f, 0f);
+            }
         }
         float eyeFlicker = 0.80f + 0.12f * (float) Math.sin(t * 9.3d)
                 + 0.08f * (float) Math.sin(t * 17.1d + 0.7d);
@@ -568,6 +758,10 @@ final class PongScene {
             anchorX = Math.max(0f, Math.min(1f, (ndcX + 1f) * 0.5f));
             anchorY = Math.max(0f, Math.min(1f, (1f - ndcY) * 0.5f));
         }
+    }
+
+    private static float clamp(float value, float min, float max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     private static float smoothstep(float edge0, float edge1, float value) {
