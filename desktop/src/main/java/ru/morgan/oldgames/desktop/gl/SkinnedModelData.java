@@ -54,6 +54,7 @@ final class SkinnedModelData {
     /** Подъём колена в шаге: нога переступает, а не просто разводится. */
     private static final float SHUFFLE_KNEE_BEND = 0.42f;
     private static final int SHUFFLE_KEYS = 24;
+    private static final int ANCHOR_SCALE = 10000;
 
     private final List<MeshData> meshes;
     private final List<BoneData> bones;
@@ -69,6 +70,8 @@ final class SkinnedModelData {
     private final Matrix4f[] local;
     private final Matrix4f[] global;
     private final Matrix4f[] boneMatrices;
+    private final float[] queryScratch;
+    private final Map<String, SurfaceAnchor> surfaceAnchors = new HashMap<>();
 
     private SkinnedModelData(List<MeshData> meshes, List<BoneData> bones,
                              List<NodeData> nodes, Map<String, Clip> clips,
@@ -95,6 +98,7 @@ final class SkinnedModelData {
         for (int i = 0; i < bones.size(); i++) {
             boneMatrices[i] = new Matrix4f();
         }
+        this.queryScratch = new float[bones.size() * 16];
     }
 
     static SkinnedModelData load(Path path) throws IOException {
@@ -656,6 +660,70 @@ final class SkinnedModelData {
         finish(out);
     }
 
+    /**
+     * Рассчитывает положение rest-точки модели (координаты glTF, метры) после
+     * скиннинга в позе клипа. Веса берутся у ближайшей вершины меша, поэтому
+     * точка движется вместе с видимой поверхностью. Повторные запросы одной и
+     * той же точки используют кэш привязки.
+     */
+    boolean surfacePoint(Clip first, double firstTime, Clip second,
+                         double secondTime, float blend,
+                         float x, float y, float z, Vector3f out) {
+        String key = Math.round(x * ANCHOR_SCALE) + ":"
+                + Math.round(y * ANCHOR_SCALE) + ":"
+                + Math.round(z * ANCHOR_SCALE);
+        SurfaceAnchor anchor = surfaceAnchors.get(key);
+        if (anchor == null) {
+            anchor = nearestAnchor(x, y, z);
+            if (anchor == null) {
+                return false;
+            }
+            surfaceAnchors.put(key, anchor);
+        }
+        evaluateBlend(first, firstTime, second, secondTime, blend, queryScratch);
+        out.set(0f, 0f, 0f);
+        Vector3f point = new Vector3f(x, y, z);
+        Vector3f skinned = new Vector3f();
+        for (int slot = 0; slot < MAX_WEIGHTS; slot++) {
+            float weight = anchor.weights()[slot];
+            if (weight <= 0f) {
+                continue;
+            }
+            boneMatrices[anchor.boneIds()[slot]].transformPosition(point, skinned);
+            out.add(skinned.x * weight, skinned.y * weight, skinned.z * weight);
+        }
+        return true;
+    }
+
+    private SurfaceAnchor nearestAnchor(float x, float y, float z) {
+        float best = Float.POSITIVE_INFINITY;
+        int[] bestIds = null;
+        float[] bestWeights = null;
+        for (MeshData mesh : meshes) {
+            float[] vertices = mesh.vertices();
+            float[] weights = mesh.weights();
+            int[] boneIds = mesh.boneIds();
+            int count = vertices.length / 8;
+            for (int vertex = 0; vertex < count; vertex++) {
+                float dx = vertices[vertex * 8] - x;
+                float dy = vertices[vertex * 8 + 1] - y;
+                float dz = vertices[vertex * 8 + 2] - z;
+                float distance = dx * dx + dy * dy + dz * dz;
+                if (distance < best) {
+                    best = distance;
+                    int offset = vertex * MAX_WEIGHTS;
+                    bestIds = new int[MAX_WEIGHTS];
+                    bestWeights = new float[MAX_WEIGHTS];
+                    for (int slot = 0; slot < MAX_WEIGHTS; slot++) {
+                        bestIds[slot] = boneIds[offset + slot];
+                        bestWeights[slot] = weights[offset + slot];
+                    }
+                }
+            }
+        }
+        return bestIds == null ? null : new SurfaceAnchor(bestIds, bestWeights);
+    }
+
     private void finish(float[] out) {
         for (int index = 0; index < nodes.size(); index++) {
             int parent = nodes.get(index).parent();
@@ -752,6 +820,10 @@ final class SkinnedModelData {
     }
 
     record BoneData(int node, Matrix4f offset) {
+    }
+
+    /** Кости и веса ближайшей вершины: ими скиннится произвольная rest-точка. */
+    private record SurfaceAnchor(int[] boneIds, float[] weights) {
     }
 
     record NodeData(int parent, Vector3f translation,

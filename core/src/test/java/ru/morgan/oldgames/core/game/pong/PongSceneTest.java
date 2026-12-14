@@ -181,16 +181,37 @@ class PongSceneTest {
         Calls calls = new Calls();
         new PongScene().render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
                 0f, 0f, 1.8f, 1d, false, true);
-        boolean blueEyes = false;
-        for (SpriteCall sprite : calls.sprites) {
-            if (Math.abs(sprite.x()) < 1.0f && sprite.y() > 1.5f
-                    && sprite.z() < -7f && sprite.blue() > sprite.red() * 1.5f
-                    && sprite.blue() > 0.5f) {
-                blueEyes = true;
-                break;
+        List<SphereCall> eyes = new ArrayList<>();
+        for (SphereCall sphere : calls.spheres) {
+            if (sphere.blue() > 0.8f && sphere.emissive() >= 2f) {
+                eyes.add(sphere);
             }
         }
-        assertTrue(blueEyes, "глаза мага должны гореть синим огнём");
+        assertEquals(2, eyes.size(),
+                "у мага должно быть два горящих глаза-сферы на лице");
+        assertTrue(eyes.get(0).x() * eyes.get(1).x() < 0f,
+                "глаза по обе стороны лица");
+        float eyeY = (eyes.get(0).y() + eyes.get(1).y()) * 0.5f;
+        float eyeZ = (eyes.get(0).z() + eyes.get(1).z()) * 0.5f;
+        assertTrue(eyeY > 1.5f && eyeZ < -7f, "глаза на лице мага");
+        boolean blueHalo = false;
+        int flyingSparks = 0;
+        for (SpriteCall sprite : calls.sprites) {
+            if (!(Math.abs(sprite.x()) < 1.5f && sprite.z() < -7f
+                    && sprite.blue() > sprite.red() * 1.5f
+                    && sprite.blue() > 0.5f)) {
+                continue;
+            }
+            if (Math.abs(sprite.y() - eyeY) < 0.25f) {
+                blueHalo = true;
+            }
+            if (sprite.y() - eyeY > 0.35f) {
+                flyingSparks++;
+            }
+        }
+        assertTrue(blueHalo, "глаза мага должны гореть синим огнём");
+        assertTrue(flyingSparks >= 4,
+                "от глаз должны лететь голубые искры вверх: " + flyingSparks);
     }
 
     /** Вызов тени на столе: записаны позиция, размер и прозрачность. */
@@ -206,6 +227,7 @@ class PongSceneTest {
         private final List<ShadowCall> shadows = new ArrayList<>();
         private final List<WaveCall> waves = new ArrayList<>();
         private final List<SpriteCall> sprites = new ArrayList<>();
+        private final List<SphereCall> spheres = new ArrayList<>();
         private Lighting lighting;
         private boolean animatedModel;
         private String animatedId;
@@ -269,6 +291,10 @@ class PongSceneTest {
                 sprites.add(new SpriteCall((Float) args[0], (Float) args[1],
                         (Float) args[2], (Sprite) args[5], (Float) args[6],
                         (Float) args[7], (Float) args[8]));
+            } else if ("drawSphere".equals(name)) {
+                spheres.add(new SphereCall((Float) args[0], (Float) args[1],
+                        (Float) args[2], (Float) args[3], (Float) args[4],
+                        (Float) args[5], (Float) args[6], (Float) args[7]));
             }
             Class<?> type = method.getReturnType();
             if (type == boolean.class) {
@@ -287,5 +313,10 @@ class PongSceneTest {
     /** Вызов спрайта: позиция на сцене, тип и цвет. */
     private record SpriteCall(float x, float y, float z, Sprite sprite,
                               float red, float green, float blue) {
+    }
+
+    /** Вызов сферы: позиция, радиус, цвет и эмиссия. */
+    private record SphereCall(float x, float y, float z, float radius,
+                              float red, float green, float blue, float emissive) {
     }
 }

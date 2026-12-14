@@ -33,7 +33,7 @@ final class PongScene {
     /** Синий отсвет горящих глаз мага. */
     private static final int EYE_LIGHT = Hall.POINT_LIGHT_COUNT + 2;
     /**
-     * Дворф-маг на троне: исправленный риг оператора (42 кости) с сидячей
+     * Дворф-маг на троне: исправленный риг оператора (41 кость) с сидячей
      * позой. Клипы по 59 кадров при 30 fps (≈1,97 с): петля {@code siting
      * pose} (сидячее дыхание), одноразовый {@code fight} в начале каждого
      * розыгрыша и {@code point on left}/{@code point on right} — маг вытягивает
@@ -66,10 +66,25 @@ final class PongScene {
     private static final float PALM_RIGHT_X_LOCAL = -0.6341f;
     private static final float PALM_RIGHT_Y_LOCAL = 1.0086f;
     private static final float PALM_RIGHT_Z_LOCAL = 0.1428f;
-    /** Глаза мага под шапкой в локальных координатах glTF (метры, рост 1,5 м). */
-    private static final float EYE_X_LOCAL = 0.038f;
-    private static final float EYE_Y_LOCAL = 1.14f;
-    private static final float EYE_Z_LOCAL = 0.195f;
+    /**
+     * Глаза мага на лице под полями шляпы (разметка оператора): rest-точка
+     * поверхности модели в координатах glTF (метры, рост 1,5 м). Сфера глаза
+     * центрируется на поверхности — половина утоплена в лицо, половина видна.
+     */
+    private static final float EYE_REST_X = 0.030f;
+    private static final float EYE_REST_Y = 1.1685f;
+    private static final float EYE_REST_Z = 0.1905f;
+    /** Радиус глаза в метрах модели (около 3 см в диаметре). */
+    private static final float EYE_RADIUS_M = 0.0155f;
+    /**
+     * Запасные координаты глаз в сидячей позе (glTF, метры) — если модель не
+     * нарисована или платформа не умеет вернуть скиннингованную точку.
+     */
+    private static final float EYE_X_LOCAL = 0.030f;
+    private static final float EYE_Y_LOCAL = 1.163f;
+    private static final float EYE_Z_LOCAL = 0.124f;
+    /** Сколько искр летит от каждого глаза. */
+    private static final int EYE_SPARKS = 10;
     /** Тлеющий след холодного мяча: короткий и тусклый, без пламени. */
     private static final float TRAIL_LIFE = 0.42f;
     private static final float TRAIL_STEP = 0.11f;
@@ -143,7 +158,9 @@ final class PongScene {
     private final Lighting.PointLight mageLight = new Lighting.PointLight(
             new Vector3f(), new Vector3f(), 18f);
     private final Lighting.PointLight eyeLight = new Lighting.PointLight(
-            new Vector3f(), new Vector3f(), 8f);
+            new Vector3f(), new Vector3f(), 14f);
+    private final Vector3f eyeLeft = new Vector3f();
+    private final Vector3f eyeRight = new Vector3f();
     private final Matrix4f projectView = new Matrix4f();
     private final Matrix4f projectProj = new Matrix4f();
     private final Vector4f projectClip = new Vector4f();
@@ -355,56 +372,133 @@ final class PongScene {
         if (granting) {
             projectAwardAnchor(renderer, awardScorer);
         }
-        updateMageLights(granting ? awardScorer : 0, granting ? elapsed : 0d,
-                timeSeconds);
-        if (renderer.hasAnimatedModel(MAGE_MODEL_ID)) {
-            String clip = MAGE_CLIP_IDLE;
-            double clipTime = timeSeconds;
-            if (granting) {
-                // Сторона экрана: игрок слева — правая рука мага (локальный
-                // −X), соперник справа — левая (+X).
-                clip = awardScorer > 0 ? MAGE_CLIP_POINT_RIGHT : MAGE_CLIP_POINT_LEFT;
-                clipTime = elapsed;
-            } else {
-                double fightElapsed = Double.isNaN(fightStartTime)
-                        ? -1d : timeSeconds - fightStartTime;
-                if (fightElapsed >= 0d && fightElapsed < MAGE_FIGHT_SECONDS) {
-                    clip = MAGE_CLIP_FIGHT;
-                    clipTime = fightElapsed;
-                } else if (fightElapsed >= MAGE_FIGHT_SECONDS) {
-                    // Клип боя вернулся в сидячую позу — idle начинается с неё.
-                    clipTime = fightElapsed - MAGE_FIGHT_SECONDS;
-                }
+        String clip = MAGE_CLIP_IDLE;
+        double clipTime = timeSeconds;
+        if (granting) {
+            // Сторона экрана: игрок слева — правая рука мага (локальный
+            // −X), соперник справа — левая (+X).
+            clip = awardScorer > 0 ? MAGE_CLIP_POINT_RIGHT : MAGE_CLIP_POINT_LEFT;
+            clipTime = elapsed;
+        } else {
+            double fightElapsed = Double.isNaN(fightStartTime)
+                    ? -1d : timeSeconds - fightStartTime;
+            if (fightElapsed >= 0d && fightElapsed < MAGE_FIGHT_SECONDS) {
+                clip = MAGE_CLIP_FIGHT;
+                clipTime = fightElapsed;
+            } else if (fightElapsed >= MAGE_FIGHT_SECONDS) {
+                // Клип боя вернулся в сидячую позу — idle начинается с неё.
+                clipTime = fightElapsed - MAGE_FIGHT_SECONDS;
             }
+        }
+        boolean drawn = renderer.hasAnimatedModel(MAGE_MODEL_ID);
+        if (drawn) {
             renderer.drawAnimatedModel(MAGE_MODEL_ID, 0f, MAGE_BASE_Y, MAGE_Z,
                     0f, MAGE_HEIGHT, clip, clipTime);
         }
+        resolveEyePositions(renderer, drawn);
+        updateMageLights(granting ? awardScorer : 0, granting ? elapsed : 0d,
+                timeSeconds);
         drawMageEyes(renderer, timeSeconds);
     }
 
     /**
-     * Синие горящие глаза мага: пара синих огоньков на лице и холодный отсвет
-     * на бороде и шляпе. Глаза горят всё время, с лёгким мерцанием пламени.
+     * Мировые центры глаз: точки на лице, привязанные к скиннингу модели в
+     * текущем клипе, чтобы глаза не отставали от головы в fight/point. Если
+     * модель не нарисована или платформа не умеет скиннинг — берём запасные
+     * координаты сидячей позы.
+     */
+    private void resolveEyePositions(Renderer renderer, boolean drawn) {
+        float scale = MAGE_HEIGHT / MAGE_REST_HEIGHT;
+        if (drawn
+                && renderer.animatedSurfacePoint(MAGE_MODEL_ID,
+                        -EYE_REST_X, EYE_REST_Y, EYE_REST_Z, eyeLeft)
+                && renderer.animatedSurfacePoint(MAGE_MODEL_ID,
+                        EYE_REST_X, EYE_REST_Y, EYE_REST_Z, eyeRight)) {
+            return;
+        }
+        float y = MAGE_BASE_Y + EYE_Y_LOCAL * scale;
+        float z = MAGE_Z + EYE_Z_LOCAL * scale;
+        eyeLeft.set(-EYE_X_LOCAL * scale, y, z);
+        eyeRight.set(EYE_X_LOCAL * scale, y, z);
+    }
+
+    /**
+     * Горящие синим глаза мага: пара светящихся сфер, утопленных наполовину в
+     * лицо, яркие ореолы и язычки синего пламени (видно издалека), плюс
+     * летящие вверх и в стороны голубые искры. Горят всё время, с лёгким
+     * мерцанием.
      */
     private void drawMageEyes(Renderer renderer, double timeSeconds) {
         float scale = MAGE_HEIGHT / MAGE_REST_HEIGHT;
-        float y = MAGE_BASE_Y + EYE_Y_LOCAL * scale;
-        float z = MAGE_Z + EYE_Z_LOCAL * scale;
+        float radius = EYE_RADIUS_M * scale;
         float t = (float) timeSeconds;
+        float midFlicker = 0.82f + 0.10f * (float) Math.sin(t * 9.3d)
+                + 0.08f * (float) Math.sin(t * 17.1d + 0.7d);
+        // Общее голубое сияние лица, чтобы глаза читались издалека; слабое,
+        // чтобы два глаза не сливались в одно белое пятно.
+        renderer.drawSprite((eyeLeft.x + eyeRight.x) * 0.5f,
+                (eyeLeft.y + eyeRight.y) * 0.5f,
+                (eyeLeft.z + eyeRight.z) * 0.5f + 0.12f,
+                0.80f, 0.62f, Sprite.GLOW, 0.04f, 0.26f, 1.0f,
+                0.16f * midFlicker);
         for (int side = -1; side <= 1; side += 2) {
-            float x = side * EYE_X_LOCAL * scale;
+            Vector3f eye = side < 0 ? eyeLeft : eyeRight;
             float flicker = 0.82f + 0.10f * (float) Math.sin(t * 11.3d + side)
                     + 0.08f * (float) Math.sin(t * 19.7d + side * 2.1d);
-            renderer.drawSprite(x, y, z + 0.02f, 0.21f, 0.14f, Sprite.GLOW,
-                    0.12f, 0.42f, 1.0f, 0.92f * flicker);
-            renderer.drawSprite(x, y, z + 0.03f, 0.085f, 0.055f, Sprite.GLOW,
-                    0.78f, 0.93f, 1.0f, 0.96f);
-            renderer.drawSprite(x, y + 0.07f, z + 0.03f, 0.075f, 0.20f,
-                    Sprite.FLAME, 0.16f, 0.44f, 1.0f, 0.55f * flicker);
-            renderer.drawSprite(x, y + 0.16f + 0.03f * flicker, z + 0.03f,
-                    0.035f, 0.095f, Sprite.GLOW, 0.28f, 0.58f, 1.0f,
-                    0.42f * flicker);
+            // Сфера глаза: центр на поверхности лица — половина утоплена в меш.
+            renderer.drawSphere(eye.x, eye.y, eye.z, radius,
+                    0.08f, 0.48f, 1.0f, 3.4f, Material.NONE, false);
+            // Ореол: насыщенный синий у глаза и яркая голубая середина.
+            renderer.drawSprite(eye.x, eye.y, eye.z + 0.06f, 0.38f, 0.31f,
+                    Sprite.GLOW, 0.04f, 0.28f, 1.0f, 0.55f * flicker);
+            renderer.drawSprite(eye.x, eye.y, eye.z + 0.07f, 0.19f, 0.155f,
+                    Sprite.GLOW, 0.08f, 0.46f, 1.0f, 0.85f * flicker);
+            renderer.drawSprite(eye.x, eye.y, eye.z + 0.08f, 0.075f, 0.062f,
+                    Sprite.GLOW, 0.45f, 0.85f, 1.0f, 0.92f);
+            // Синие язычки пламени над глазами.
+            renderer.drawSprite(eye.x, eye.y + 0.13f, eye.z + 0.04f,
+                    0.085f, 0.24f, Sprite.FLAME, 0.08f, 0.40f, 1.0f,
+                    0.50f * flicker);
+            renderer.drawSprite(eye.x, eye.y + 0.21f + 0.03f * flicker,
+                    eye.z + 0.04f, 0.05f, 0.13f, Sprite.GLOW,
+                    0.20f, 0.58f, 1.0f, 0.40f * flicker);
+            // Искры: детерминированный рой, летящий вверх и в стороны.
+            for (int i = 0; i < EYE_SPARKS; i++) {
+                float seed = side * 37.0f + i * 17.0f;
+                float phase = hash01(seed, 12.9898d, 43758.5453d);
+                float speed = 0.55f + 0.45f * hash01(seed, 78.233d, 12345.678d);
+                float progress = frac(t * speed + phase);
+                float angle = (float) (phase * Math.PI * 2d);
+                float dirX = side * 0.45f + 0.85f * (float) Math.cos(angle);
+                float rise = 0.75f + 0.55f * hash01(seed, 39.425d, 2718.2818d);
+                float dist = 0.12f + 0.95f * progress;
+                float sx = eye.x + dirX * dist;
+                float sy = eye.y + 0.04f + rise * progress
+                        - 0.12f * progress * progress;
+                float sz = eye.z + 0.10f + 0.16f * progress;
+                float size = 0.105f * (1f - 0.50f * progress) + 0.022f;
+                float alpha = Math.max(0f, (1f - progress)
+                        * (0.78f + 0.22f * (float) Math.sin(t * 23d + i * 1.7d)));
+                float white = hash01(seed, 91.7d, 9182.73d);
+                renderer.drawSprite(sx, sy, sz, size, size, Sprite.GLOW,
+                        0.28f + 0.52f * white, 0.72f + 0.22f * white, 1.0f,
+                        alpha);
+                if (white > 0.55f) {
+                    // Горячая искорка-ядро у части искр.
+                    renderer.drawSprite(sx, sy, sz + 0.01f, size * 0.45f,
+                            size * 0.45f, Sprite.GLOW, 0.88f, 0.97f, 1.0f,
+                            alpha);
+                }
+            }
         }
+    }
+
+    private static float hash01(float seed, double factor, double scale) {
+        return frac((float) (Math.abs(Math.sin(seed * factor) * scale)));
+    }
+
+    private static float frac(float value) {
+        return value - (float) Math.floor(value);
     }
 
     private void updateMageLights(int scorer, double elapsed, double timeSeconds) {
@@ -427,9 +521,10 @@ final class PongScene {
         }
         float eyeFlicker = 0.80f + 0.12f * (float) Math.sin(t * 9.3d)
                 + 0.08f * (float) Math.sin(t * 17.1d + 0.7d);
-        eyeLight.position().set(0f, MAGE_BASE_Y + EYE_Y_LOCAL * scale,
-                MAGE_Z + EYE_Z_LOCAL * scale + 0.20f);
-        eyeLight.color().set(0.10f, 0.34f, 0.95f).mul(0.42f * eyeFlicker);
+        eyeLight.position().set((eyeLeft.x + eyeRight.x) * 0.5f,
+                (eyeLeft.y + eyeRight.y) * 0.5f + 0.02f,
+                (eyeLeft.z + eyeRight.z) * 0.5f + 0.30f);
+        eyeLight.color().set(0.16f, 0.48f, 1.0f).mul(1.25f * eyeFlicker);
     }
 
     /** Ладонь указывающей руки мага: игрок слева — правая рука (−X),

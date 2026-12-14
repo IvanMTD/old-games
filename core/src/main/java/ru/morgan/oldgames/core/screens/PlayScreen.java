@@ -642,13 +642,14 @@ public final class PlayScreen implements Screen {
             return;
         }
         String text = str("play.fight");
-        float size = Math.min(ui.width() * 0.135f, ui.height() * 0.17f);
+        float size = Math.min(ui.width() * 0.072f, ui.height() * 0.095f);
         float textWidth = ui.textWidth(text, size, FontFace.DISPLAY);
         float maxWidth = ui.width() * 0.86f;
         if (textWidth > maxWidth && textWidth > 0f) {
             size *= maxWidth / textWidth;
         }
-        float y = ui.height() * 0.185f;
+        // Надпись меньше и ниже трона — над столом, чтобы не закрывать мага.
+        float y = ui.height() * 0.44f;
         ui.fireText(text, ui.width() / 2f, y, size,
                 age / HudModel.ANNOUNCEMENT_SECONDS, session.context().elapsedSeconds());
     }

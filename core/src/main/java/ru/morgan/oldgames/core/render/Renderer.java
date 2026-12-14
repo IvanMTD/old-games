@@ -1,5 +1,7 @@
 package ru.morgan.oldgames.core.render;
 
+import org.joml.Vector3f;
+
 /**
  * Контракт рендера для игр и экранов. Ядро и игры зависят только от этого
  * интерфейса; LWJGL/OpenGL, GLES и Metal реализуют его на своей платформе.
@@ -200,6 +202,20 @@ public interface Renderer {
 
     /** Доступна ли скелетная модель (файл найден и разобран). */
     default boolean hasAnimatedModel(String id) {
+        return false;
+    }
+
+    /**
+     * Мировая точка скелетной модели после скиннинга: {@code localX/localY/localZ}
+     * заданы в rest-координатах модели (метры, как в GLB), привязываются к
+     * ближайшей вершине меша и движутся вместе с её костями в позе последнего
+     * {@link #drawAnimatedModel} для этой модели. Нужна эффектам, которые
+     * обязаны держаться на теле в любом клипе (глаза мага). {@code false} —
+     * модель не загружена или платформа не умеет скиннинг, тогда вызывающий
+     * берёт запасные координаты.
+     */
+    default boolean animatedSurfacePoint(String id, float localX, float localY,
+                                         float localZ, Vector3f out) {
         return false;
     }
 

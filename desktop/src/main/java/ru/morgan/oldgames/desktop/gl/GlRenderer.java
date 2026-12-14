@@ -1376,6 +1376,34 @@ public final class GlRenderer implements Renderer, UiRenderer {
         return animatedModel(id) != null;
     }
 
+    @Override
+    public boolean animatedSurfacePoint(String id, float localX, float localY,
+                                        float localZ, Vector3f out) {
+        SkinnedModel skinned = animatedModels.get(id);
+        if (skinned == null) {
+            return false;
+        }
+        for (int i = animatedCount - 1; i >= 0; i--) {
+            AnimatedCommand command = animatedCommands.get(i);
+            if (!id.equals(command.id)) {
+                continue;
+            }
+            SkinnedModelData data = skinned.data();
+            SkinnedModelData.Clip clip = data.clip(command.clip);
+            if (clip == null) {
+                clip = data.firstClip();
+            }
+            SkinnedModelData.Clip overlay = data.clip(command.blendClip);
+            if (!data.surfacePoint(clip, command.time, overlay, command.blendTime,
+                    command.blend, localX, localY, localZ, out)) {
+                return false;
+            }
+            command.model.transformPosition(out);
+            return true;
+        }
+        return false;
+    }
+
     private SkinnedModel animatedModel(String id) {
         if (animatedModels.containsKey(id)) {
             return animatedModels.get(id);
@@ -2269,7 +2297,10 @@ public final class GlRenderer implements Renderer, UiRenderer {
         fireGlyphs(text, centerX, centerY, size, top, bottom, t, size * 0.015f);
         int hotTop = color(alpha * 0.85f, 255, 248, 186);
         int hotBottom = color(alpha * 0.72f, 255, 150, 24);
-        fireGlyphs(text, centerX, centerY - size * 0.015f, size * 0.80f,
+        // Задний (основной) слой лишь на пару пикселей больше переднего
+        // горячего: раньше 80 % давало «двойную» надпись.
+        float hotSize = Math.max(1f, size - 2.5f);
+        fireGlyphs(text, centerX, centerY - size * 0.006f, hotSize,
                 hotTop, hotBottom, t, size * 0.009f);
     }
 
