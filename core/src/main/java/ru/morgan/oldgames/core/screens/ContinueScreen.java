@@ -165,14 +165,13 @@ public final class ContinueScreen extends UiScreen {
     private void addDeleteDialog(float width, float height) {
         panel(new Rect(0f, 0f, width, height), 0xAA0C0906, 0, 0f);
         float dialogWidth = Math.min(540f, width * 0.7f);
-        float dialogHeight = 220f;
+        String message = str("continue.deleteConfirm");
+        float dialogHeight = confirmDialogHeight(message, 24f, dialogWidth, 220f);
         float x = (width - dialogWidth) / 2f;
         float y = (height - dialogHeight) / 2f;
         panel(new Rect(x, y, dialogWidth, dialogHeight), app.theme().panelFill(),
                 app.theme().gold(), 2f);
-        label(new Rect(x + 24f, y + 34f, dialogWidth - 48f, 60f),
-                str("continue.deleteConfirm"), 24f, app.theme().textPrimary(),
-                TextAlign.CENTER);
+        dialogMessage(x + 24f, y + 34f, dialogWidth - 48f, message, 24f);
         float buttonWidth = uniformButtonWidth((dialogWidth - 72f) / 2f,
                 str("common.delete"), str("common.cancel"));
         button(new Rect(x + 24f, y + dialogHeight - 80f, buttonWidth, 50f),

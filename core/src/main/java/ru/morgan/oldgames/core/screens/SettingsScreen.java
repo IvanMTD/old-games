@@ -231,15 +231,13 @@ public final class SettingsScreen extends UiScreen {
     private void addResetDialog(float width, float height) {
         panel(new Rect(0f, 0f, width, height), 0xAA0C0906, 0, 0f);
         float dialogWidth = Math.min(560f, width * 0.72f);
-        float dialogHeight = 240f;
+        String message = str("settings.resetConfirm");
+        float dialogHeight = confirmDialogHeight(message, 21f, dialogWidth, 240f);
         float x = (width - dialogWidth) / 2f;
         float y = (height - dialogHeight) / 2f;
         panel(new Rect(x, y, dialogWidth, dialogHeight), app.theme().panelFill(),
                 app.theme().gold(), 2f);
-        UiLabel message = label(new Rect(x + 24f, y + 26f, dialogWidth - 48f, 70f),
-                str("settings.resetConfirm"), 21f, app.theme().textPrimary(),
-                TextAlign.CENTER);
-        message.setMaxWidth(dialogWidth - 48f);
+        dialogMessage(x + 24f, y + 26f, dialogWidth - 48f, message, 21f);
         float buttonWidth = uniformButtonWidth((dialogWidth - 72f) / 2f,
                 str("common.yes"), str("common.cancel"));
         button(new Rect(x + 24f, y + dialogHeight - 80f, buttonWidth, 50f),
