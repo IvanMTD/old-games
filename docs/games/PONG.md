@@ -38,7 +38,9 @@
 На троне сидит дворф-маг (`assets/models/dwarf_mage_animated.glb`, очищенный
 от внутреннего мусора меш на исправленном 41-костном риге оператора из
 `dwarf-mage-fix.blend`, клипы `siting pose`, `fight`, `point on left`,
-`point on right` по 59/30 ≈ 1,97 с). Его глаза — две утопленные наполовину в
+`point on right` по 59/30 ≈ 1,97 с). Рост мага увеличен на 0,3 м до 1,80 м;
+пятки сапог стоят на пьедестале трона, а плащ уходит внутрь сиденья
+([до/после](../screenshots/mage-scale/README.md)). Его глаза — две утопленные наполовину в
 лицо светящиеся сферы: ярко-голубые, с ореолом, синим пламенем и летящими
 искрами, видны издалека и движутся вместе с головой в любом клипе.
 В покое играет петля `siting pose`. В начале **каждого** розыгрыша, когда мяч
@@ -56,6 +58,7 @@
 (`applyPendingScore`) голы и HUD прибавляются, в точке счёта вспыхивают искры.
 Десятый гол завершает матч после окончания клипа указания. Подробности и кадры
 до/после — [docs/screenshots/mage-eyes](../screenshots/mage-eyes/README.md),
+[docs/screenshots/mage-scale](../screenshots/mage-scale/README.md),
 [docs/screenshots/mage-anims](../screenshots/mage-anims/README.md) и
 [docs/screenshots/mage-throne](../screenshots/mage-throne/README.md).
 
