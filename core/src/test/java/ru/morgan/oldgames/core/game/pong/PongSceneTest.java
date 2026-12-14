@@ -12,6 +12,7 @@ import ru.morgan.oldgames.core.render.Hall;
 import ru.morgan.oldgames.core.render.Lighting;
 import ru.morgan.oldgames.core.render.Renderer;
 import ru.morgan.oldgames.core.render.Sprite;
+import ru.morgan.oldgames.core.render.WorldScale;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -132,6 +133,8 @@ class PongSceneTest {
                 "на троне сидит дворф-маг");
         assertEquals("siting pose", calls.animatedClip,
                 "в покое маг сидит на троне");
+        assertEquals(WorldScale.units(1.8f), calls.animatedHeight, 1e-4f,
+                "маг вырос на 0,3 м — его рост 1,8 м");
 
         scene.onGoal(1, 1d);
         scene.render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
@@ -233,6 +236,7 @@ class PongSceneTest {
         private String animatedId;
         private String animatedClip;
         private double animatedTime;
+        private float animatedHeight;
 
         private Renderer renderer() {
             return (Renderer) Proxy.newProxyInstance(
@@ -277,6 +281,7 @@ class PongSceneTest {
             } else if ("drawAnimatedModel".equals(name)) {
                 if ("dwarf_mage_animated".equals(args[0])) {
                     animatedId = (String) args[0];
+                    animatedHeight = (Float) args[5];
                     animatedClip = (String) args[6];
                     animatedTime = (Double) args[7];
                 }

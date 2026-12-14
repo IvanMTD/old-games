@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * внутреннего мусора меш из {@code D:\BLENDER\dwarf-mage} на исправленном
  * риге оператора ({@code dwarf-mage-fix.blend}, 41 кость) с сидячей позой и
  * четырьмя клипами: {@code siting pose}, {@code fight}, {@code point on left},
- * {@code point on right}.
+ * {@code point on right}. Рост увеличен на 0,30 м — до 1,80 м.
  */
 class DwarfMageAnimatedModelTest {
 
@@ -42,8 +42,8 @@ class DwarfMageAnimatedModelTest {
         for (String clip : CLIPS) {
             assertTrue(data.clipNames().contains(clip), "нет клипа " + clip);
         }
-        assertEquals(1.50f, data.height(), 0.02f,
-                "рост модели по конвенции мира — 1,50 м");
+        assertEquals(1.80f, data.height(), 0.02f,
+                "рост модели увеличен на 0,30 м — 1,80 м");
 
         SkinnedModelData.MeshData mesh = data.meshes().get(0);
         assertNotNull(mesh.texture(), "у мага нет albedo-текстуры");
@@ -96,13 +96,13 @@ class DwarfMageAnimatedModelTest {
         SkinnedModelData.Clip fight = data.clip("fight");
         Vector3f left = new Vector3f();
         assertTrue(data.surfacePoint(idle, 0d, null, 0d, 0f,
-                -0.030f, 1.1685f, 0.1905f, left), "точка глаза не скиннится");
-        assertEquals(-0.030f, left.x, 0.02f, "глаз слева от центра лица");
-        assertEquals(1.163f, left.y, 0.03f, "глаз на лице под шляпой");
-        assertEquals(0.124f, left.z, 0.03f, "глаз на поверхности лица");
+                -0.036f, 1.4022f, 0.2286f, left), "точка глаза не скиннится");
+        assertEquals(-0.036f, left.x, 0.02f, "глаз слева от центра лица");
+        assertEquals(1.3956f, left.y, 0.03f, "глаз на лице под шляпой");
+        assertEquals(0.1488f, left.z, 0.03f, "глаз на поверхности лица");
         Vector3f fightLeft = new Vector3f();
         assertTrue(data.surfacePoint(fight, 1.0d, null, 0d, 0f,
-                -0.030f, 1.1685f, 0.1905f, fightLeft));
+                -0.036f, 1.4022f, 0.2286f, fightLeft));
         assertTrue(fightLeft.distance(left) > 0.05f,
                 "в клипе fight глаз должен двигаться вместе с головой");
     }

@@ -114,7 +114,9 @@ powershell -File .\installer\build-installer.ps1
 огненное очко с ладони летит в HUD и прибавляет счёт в момент долёта —
 [до/после](docs/screenshots/mage-eyes/README.md),
 [до/после](docs/screenshots/mage-throne/README.md), новые анимации —
-[до/после](docs/screenshots/mage-anims/README.md).
+[до/после](docs/screenshots/mage-anims/README.md). Маг вырос на 0,3 м до 1,8 м
+и сидит на троне с пятками на пьедестале, плащ уходит в трон —
+[до/после](docs/screenshots/mage-scale/README.md).
 
 ## Интерфейс в средневековом стиле
 
