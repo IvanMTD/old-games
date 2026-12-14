@@ -107,6 +107,10 @@ powershell -File .\installer\build-installer.ps1
 [до/после](docs/screenshots/pong-ball-light/README.md).
 Тени колонн, трона и знамён от мяча — [до/после](docs/screenshots/pong-column-shadows/README.md).
 Швы кубической карты теней убраны — [до/после](docs/screenshots/pong-shadow-seams/README.md).
+Дворф-маг на троне с синими глазами: в начале каждого розыгрыша звучит синтетический
+голос и вспыхивает огненная надпись «Сражайтесь!» / «Fight!», а забитый гол маг
+отдаёт поднятой рукой со стороны забившего — огненное очко с ладони летит в HUD
+и прибавляет счёт в момент долёта — [до/после](docs/screenshots/mage-throne/README.md).
 
 ## Интерфейс в средневековом стиле
 

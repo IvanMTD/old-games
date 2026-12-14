@@ -156,7 +156,17 @@
 - **Счёт Понга.** Матч идёт до 10 голов: HUD показывает «Уровень N из 10»,
   прогресс игрока «0 / 10 … 10 / 10» и голы соперника отдельной строкой;
   десятый гол сразу завершает уровень. На отсчёте выводится «Множитель
-  уровня: ×N», а не сырой ключ строки.
+  уровня: ×N», а не сырой ключ строки. Счёт прибавляется не в момент гола, а
+  когда огненное очко с ладони мага долетает до HUD (1,25 с); клип вручения
+  очка идёт 1,8 с, поэтому десятый гол завершает матч после его окончания.
+- **Дворф-маг на троне.** `assets/models/dwarf_mage_animated.glb` — модель из
+  `D:\BLENDER\dwarf-mage` на том же 34-костном риге, что у дворфа-воина, с
+  клипами `throne idle`, `grant left` и `grant right`; сидит впереди центра
+  трона, глаза горят синим. В начале каждого розыгрыша играет синтетический
+  голос `FIGHT_RU`/`FIGHT_EN` и вспыхивает огненная надпись `play.fight`
+  («Сражайтесь!»/«Fight!»). Гол засчитывается, когда огненный шар `+1`/`+2`
+  с поднятой ладони долетает до цифры счёта в HUD. До/после —
+  [docs/screenshots/mage-throne](screenshots/mage-throne/README.md).
 - **До/после:** [docs/screenshots/pbr](screenshots/pbr/README.md),
   [docs/screenshots/candelabra](screenshots/candelabra/README.md),
   [docs/screenshots/hall-light](screenshots/hall-light/README.md),
@@ -164,6 +174,7 @@
   [docs/screenshots/world-scale](screenshots/world-scale/README.md),
   [docs/screenshots/banner-logo](screenshots/banner-logo/README.md),
   [docs/screenshots/banner-arrows-fix](screenshots/banner-arrows-fix/README.md),
+  [docs/screenshots/mage-throne](screenshots/mage-throne/README.md),
   [docs/screenshots/pong-ten-goals](screenshots/pong-ten-goals/README.md).
 
 ## 6. Известные ограничения и следующий шаг
