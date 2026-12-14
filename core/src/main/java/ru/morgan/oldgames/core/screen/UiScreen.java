@@ -132,6 +132,30 @@ public abstract class UiScreen implements Screen {
     }
 
     /**
+     * Высота панели подтверждения: не меньше минимальной, но вмещает всё
+     * сообщение после переноса по словам, чтобы текст не вылезал за панель и
+     * не наезжал на кнопки.
+     */
+    protected final float confirmDialogHeight(String message, float messageSize,
+                                              float dialogWidth, float minHeight) {
+        float messageWidth = dialogWidth - 48f;
+        UiLabel probe = new UiLabel(new Rect(0f, 0f, messageWidth, 0f), message, messageSize,
+                app.theme().textPrimary(), TextAlign.CENTER);
+        probe.setMaxWidth(messageWidth);
+        float messageHeight = probe.measuredHeight(layoutRenderer);
+        return Math.max(minHeight, 30f + messageHeight + 24f + 52f + 24f);
+    }
+
+    /** Сообщение диалога подтверждения с переносом по ширине панели. */
+    protected final UiLabel dialogMessage(float x, float y, float width, String message,
+                                          float size) {
+        UiLabel node = label(new Rect(x, y, width, 60f), message, size,
+                app.theme().textPrimary(), TextAlign.CENTER);
+        node.setMaxWidth(width);
+        return node;
+    }
+
+    /**
      * Заголовок экрана «летописным» шрифтом с тиснением. Единый стиль для всех
      * экранов вместо разнокалиберных подписей.
      */

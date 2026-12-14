@@ -182,6 +182,11 @@ public final class DesktopLauncher {
             app.screens().push(new MainMenuScreen(app));
             pump(app, renderer, manualClock, 8);
             capture(window, outputDir.resolve("01-main-menu.png"));
+            pressCancel(app, renderer, manualClock);
+            pump(app, renderer, manualClock, 2);
+            capture(window, outputDir.resolve("01b-confirm-exit.png"));
+            pressCancel(app, renderer, manualClock);
+            pump(app, renderer, manualClock, 2);
 
             app.screens().push(new GameSelectScreen(app));
             pump(app, renderer, manualClock, 8);
@@ -203,15 +208,34 @@ public final class DesktopLauncher {
             app.screens().push(new SettingsScreen(app));
             pump(app, renderer, manualClock, 4);
             capture(window, outputDir.resolve("04-settings.png"));
+            // Кнопка сброса в правой колонке: её левый верхний угол при 1600×900
+            // всегда в (820, 332), ширина не меньше 180 dp.
+            clickAt(app, renderer, manualClock, 910f, 353f);
+            pump(app, renderer, manualClock, 2);
+            capture(window, outputDir.resolve("04a-confirm-reset.png"));
+            app.screens().pop();
 
             app.screens().push(new ContinueScreen(app));
             pump(app, renderer, manualClock, 8);
             capture(window, outputDir.resolve("04b-continue.png"));
+            pressKey(app, renderer, manualClock, Action.MOVE_DOWN);
+            pressKey(app, renderer, manualClock, Action.MOVE_DOWN);
+            pressKey(app, renderer, manualClock, Action.MOVE_DOWN);
+            pressConfirm(app, renderer, manualClock);
+            pump(app, renderer, manualClock, 2);
+            capture(window, outputDir.resolve("04b2-confirm-delete.png"));
             app.screens().pop();
 
             app.screens().push(new GameIntroScreen(app, pong));
             pump(app, renderer, manualClock, 8);
             capture(window, outputDir.resolve("04c-game-intro.png"));
+            pressKey(app, renderer, manualClock, Action.MOVE_DOWN);
+            pressKey(app, renderer, manualClock, Action.MOVE_DOWN);
+            pressConfirm(app, renderer, manualClock);
+            pump(app, renderer, manualClock, 2);
+            capture(window, outputDir.resolve("04c2-confirm-restart.png"));
+            pressCancel(app, renderer, manualClock);
+            pump(app, renderer, manualClock, 2);
             app.screens().pop();
 
             app.screens().push(new LicensesScreen(app));
@@ -366,6 +390,31 @@ public final class DesktopLauncher {
         fixedStep.advance(1d / 60d, step -> app.screens().update(step, input, ui));
         app.screens().render(renderer, 0.5d);
         app.runPosted();
+    }
+
+    private static void pressKey(App app, GlRenderer renderer, ManualClock clock,
+                                 Action action) {
+        press(app, renderer, clock, new InputState(0f, 0f, 0.5f, 0.5f,
+                false, false, false, Set.of(action), Set.of()));
+    }
+
+    private static void pressConfirm(App app, GlRenderer renderer, ManualClock clock) {
+        press(app, renderer, clock, new InputState(0f, 0f, 0.5f, 0.5f,
+                true, false, false, Set.of(), Set.of()));
+    }
+
+    private static void pressCancel(App app, GlRenderer renderer, ManualClock clock) {
+        press(app, renderer, clock, new InputState(0f, 0f, 0.5f, 0.5f,
+                false, true, false, Set.of(), Set.of()));
+    }
+
+    private static void clickAt(App app, GlRenderer renderer, ManualClock clock,
+                                float dpX, float dpY) {
+        renderer.refreshViewport();
+        UiRenderer ui = renderer.ui();
+        press(app, renderer, clock, new InputState(0f, 0f,
+                dpX / ui.width(), dpY / ui.height(),
+                false, false, false, Set.of(Action.CLICK), Set.of()));
     }
 
     /**

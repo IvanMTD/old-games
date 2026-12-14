@@ -168,13 +168,12 @@ public final class MainMenuScreen extends UiScreen {
                                   String yesLabel, Runnable onYes) {
         panel(new Rect(0f, 0f, width, height), 0xAA0C0906, 0, 0f);
         float dialogWidth = Math.min(600f, width * 0.7f);
-        float dialogHeight = 260f;
+        float dialogHeight = confirmDialogHeight(message, 26f, dialogWidth, 260f);
         float x = (width - dialogWidth) / 2f;
         float y = (height - dialogHeight) / 2f;
         panel(new Rect(x, y, dialogWidth, dialogHeight), app.theme().panelFill(),
                 app.theme().gold(), 2f);
-        label(new Rect(x + 24f, y + 30f, dialogWidth - 48f, 60f), message, 26f,
-                app.theme().textPrimary(), TextAlign.CENTER);
+        dialogMessage(x + 24f, y + 30f, dialogWidth - 48f, message, 26f);
         float buttonWidth = uniformButtonWidth((dialogWidth - 72f) / 2f,
                 yesLabel, str("common.cancel"));
         button(new Rect(x + 24f, y + dialogHeight - 84f, buttonWidth, 52f),

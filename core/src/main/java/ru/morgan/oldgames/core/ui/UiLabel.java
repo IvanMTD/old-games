@@ -103,16 +103,56 @@ public final class UiLabel extends UiNode {
             String[] words = paragraph.split(" ");
             StringBuilder line = new StringBuilder();
             for (String word : words) {
-                String candidate = line.isEmpty() ? word : line + " " + word;
-                if (!line.isEmpty() && ui.textWidth(candidate, size, face) > maxWidth) {
-                    lines.add(line.toString());
-                    line = new StringBuilder(word);
+                if (line.isEmpty()) {
+                    appendWord(lines, line, word, ui, size, maxWidth, face);
+                    continue;
+                }
+                String candidate = line + " " + word;
+                if (ui.textWidth(candidate, size, face) <= maxWidth) {
+                    line.setLength(0);
+                    line.append(candidate);
                 } else {
-                    line = new StringBuilder(candidate);
+                    lines.add(line.toString());
+                    line.setLength(0);
+                    appendWord(lines, line, word, ui, size, maxWidth, face);
                 }
             }
             lines.add(line.toString());
         }
         return lines;
+    }
+
+    /**
+     * Кладёт слово в текущую строку; если оно не помещается целиком, начинает
+     * новую строку, а слишком длинное слово режет по символам, чтобы ни одна
+     * строка не вышла за {@code maxWidth}.
+     */
+    private static void appendWord(List<String> lines, StringBuilder line, String word,
+                                   UiRenderer ui, float size, float maxWidth, FontFace face) {
+        String remaining = word;
+        while (!remaining.isEmpty()) {
+            if (line.isEmpty()) {
+                if (ui.textWidth(remaining, size, face) <= maxWidth) {
+                    line.append(remaining);
+                    return;
+                }
+                int fit = 1;
+                while (fit < remaining.length()
+                        && ui.textWidth(remaining.substring(0, fit + 1), size, face) <= maxWidth) {
+                    fit++;
+                }
+                lines.add(remaining.substring(0, fit));
+                remaining = remaining.substring(fit);
+            } else {
+                String candidate = line + " " + remaining;
+                if (ui.textWidth(candidate, size, face) <= maxWidth) {
+                    line.setLength(0);
+                    line.append(candidate);
+                    return;
+                }
+                lines.add(line.toString());
+                line.setLength(0);
+            }
+        }
     }
 }
