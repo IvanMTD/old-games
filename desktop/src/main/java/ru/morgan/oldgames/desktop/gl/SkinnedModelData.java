@@ -539,6 +539,21 @@ final class SkinnedModelData {
         return clips.keySet();
     }
 
+    /** Имена костей скелета: проверка, что модель использует тот же риг. */
+    Set<String> boneNames() {
+        Set<Integer> boneNodes = new java.util.HashSet<>();
+        for (BoneData bone : bones) {
+            boneNodes.add(bone.node());
+        }
+        Set<String> names = new java.util.HashSet<>();
+        for (Map.Entry<String, Integer> entry : nodeByName.entrySet()) {
+            if (boneNodes.contains(entry.getValue())) {
+                names.add(entry.getKey());
+            }
+        }
+        return names;
+    }
+
     Clip clip(String name) {
         return name == null ? null : clips.get(name);
     }

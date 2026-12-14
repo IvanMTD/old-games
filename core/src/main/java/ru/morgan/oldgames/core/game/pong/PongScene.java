@@ -3,13 +3,18 @@ package ru.morgan.oldgames.core.game.pong;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 
+import ru.morgan.oldgames.core.game.HudModel;
+import ru.morgan.oldgames.core.render.Camera;
 import ru.morgan.oldgames.core.render.Hall;
 import ru.morgan.oldgames.core.render.Lighting;
 import ru.morgan.oldgames.core.render.Material;
 import ru.morgan.oldgames.core.render.Renderer;
 import ru.morgan.oldgames.core.render.Sprite;
+import ru.morgan.oldgames.core.render.WorldScale;
 
 /**
  * 2.5D-подача Понга: зал, гномы-щитоносцы вместо ракеток и огненный мяч. Щиты
@@ -23,6 +28,37 @@ import ru.morgan.oldgames.core.render.Sprite;
 final class PongScene {
 
     private static final int BALL_LIGHT = Hall.POINT_LIGHT_COUNT;
+    /** Тёплый свет огненного очка на ладони мага во время вручения очка. */
+    private static final int MAGE_LIGHT = Hall.POINT_LIGHT_COUNT + 1;
+    /** Синий отсвет горящих глаз мага. */
+    private static final int EYE_LIGHT = Hall.POINT_LIGHT_COUNT + 2;
+    /**
+     * Дворф-маг на троне: тот же 34-костный скелет воина, посаженный на
+     * сиденье. Клипы — трёхсекундная петля {@code throne idle} и клипы
+     * {@code grant left}/{@code grant right} (1,8 с) с поднятой открытой
+     * ладонью вверх. Левый (+X) — сторона соперника справа по экрану, правый
+     * (−X) — сторона игрока слева.
+     */
+    private static final String MAGE_MODEL_ID = "dwarf_mage_animated";
+    private static final String MAGE_CLIP_IDLE = "throne idle";
+    private static final String MAGE_CLIP_GRANT_LEFT = "grant left";
+    private static final String MAGE_CLIP_GRANT_RIGHT = "grant right";
+    private static final float MAGE_REST_HEIGHT = 1.5f;
+    private static final float MAGE_HEIGHT = WorldScale.units(1.5f);
+    /** Маг сидит впереди центра трона, чтобы ноги не резались сиденьем. */
+    private static final float MAGE_Z = Hall.THRONE_Z + 0.55f;
+    /** Высота точки опоры сиденья в локальных координатах модели (метры). */
+    private static final float MAGE_SEAT_LOCAL_Z = 0.40f;
+    private static final float MAGE_BASE_Y = Hall.THRONE_SEAT_TOP_Y
+            - MAGE_SEAT_LOCAL_Z * (MAGE_HEIGHT / MAGE_REST_HEIGHT);
+    /** Ладонь поднятой руки в локальных координатах glTF (метры, рост 1,5 м). */
+    private static final float PALM_X_LOCAL = 0.615f;
+    private static final float PALM_Y_LOCAL = 1.1107f;
+    private static final float PALM_Z_LOCAL = 0.1343f;
+    /** Глаза мага под шапкой в локальных координатах glTF (метры, рост 1,5 м). */
+    private static final float EYE_X_LOCAL = 0.038f;
+    private static final float EYE_Y_LOCAL = 1.14f;
+    private static final float EYE_Z_LOCAL = 0.195f;
     /** Тлеющий след холодного мяча: короткий и тусклый, без пламени. */
     private static final float TRAIL_LIFE = 0.42f;
     private static final float TRAIL_STEP = 0.11f;
@@ -93,6 +129,17 @@ final class PongScene {
     private final List<WallRipple> ripples = new ArrayList<>();
     private final Lighting.PointLight ballLight = new Lighting.PointLight(
             new Vector3f(), new Vector3f(BALL_COLOR), BALL_LIGHT_RADIUS);
+    private final Lighting.PointLight mageLight = new Lighting.PointLight(
+            new Vector3f(), new Vector3f(), 18f);
+    private final Lighting.PointLight eyeLight = new Lighting.PointLight(
+            new Vector3f(), new Vector3f(), 8f);
+    private final Matrix4f projectView = new Matrix4f();
+    private final Matrix4f projectProj = new Matrix4f();
+    private final Vector4f projectClip = new Vector4f();
+    private int awardScorer;
+    private double awardStartTime = Double.NaN;
+    private float anchorX = 0.5f;
+    private float anchorY = 0.5f;
     private final GnomeState left = new GnomeState(-1f);
     private final GnomeState right = new GnomeState(1f);
     private final PongCamera camera = new PongCamera();
@@ -109,6 +156,8 @@ final class PongScene {
         // огненный мяч: тени канделябров, колонн, стола и гномов идут от него.
         hall.candleFillLight(true);
         hall.lighting().setPointShadowGroup(BALL_LIGHT, 0);
+        hall.lighting().setPointLight(MAGE_LIGHT, mageLight);
+        hall.lighting().setPointLight(EYE_LIGHT, eyeLight);
     }
 
     void render(Renderer renderer, float ballX, float ballHeight, float ballY,
@@ -127,6 +176,7 @@ final class PongScene {
         previousTime = timeSeconds;
         hasPreviousFrame = true;
         hall.draw(renderer, timeSeconds);
+        drawMage(renderer, timeSeconds);
 
         // Вместо деревянных ракеток — гномы со щитами. Радиус щита повторяет
         // высоту ракетки уровня, чтобы мяч визуально попадал в щит.
@@ -258,6 +308,130 @@ final class PongScene {
     /** Замах не дошёл до контакта (гол, подача, смена раунда). */
     void onSuperCancelled() {
         left.cancelCharge();
+    }
+
+    /**
+     * Гол забит: маг поднимает руку со стороны того, кому присуждено очко
+     * (scorer > 0 — игрок слева, scorer < 0 — соперник справа). Клип идёт с
+     * момента {@code timeSeconds}; огненное очко и счёт синхронизированы с ним
+     * через {@link HudModel}.
+     */
+    void onGoal(int scorer, double timeSeconds) {
+        awardScorer = scorer;
+        awardStartTime = timeSeconds;
+    }
+
+    /** Экранная точка ладони мага (доли окна) для огненного очка. */
+    float awardAnchorX() {
+        return anchorX;
+    }
+
+    float awardAnchorY() {
+        return anchorY;
+    }
+
+    private void drawMage(Renderer renderer, double timeSeconds) {
+        double elapsed = Double.isNaN(awardStartTime)
+                ? -1d : timeSeconds - awardStartTime;
+        boolean granting = awardScorer != 0 && elapsed >= 0d
+                && elapsed < HudModel.AWARD_TOTAL_SECONDS;
+        if (granting) {
+            projectAwardAnchor(renderer, awardScorer);
+        }
+        updateMageLights(granting ? awardScorer : 0, granting ? elapsed : 0d,
+                timeSeconds);
+        if (renderer.hasAnimatedModel(MAGE_MODEL_ID)) {
+            String clip = MAGE_CLIP_IDLE;
+            double clipTime = timeSeconds;
+            if (granting) {
+                // Сторона экрана: игрок слева — поднимается правая рука мага
+                // (локальный −X), соперник справа — левая (+X).
+                clip = awardScorer > 0 ? MAGE_CLIP_GRANT_RIGHT : MAGE_CLIP_GRANT_LEFT;
+                clipTime = elapsed;
+            }
+            renderer.drawAnimatedModel(MAGE_MODEL_ID, 0f, MAGE_BASE_Y, MAGE_Z,
+                    0f, MAGE_HEIGHT, clip, clipTime);
+        }
+        drawMageEyes(renderer, timeSeconds);
+    }
+
+    /**
+     * Синие горящие глаза мага: пара синих огоньков на лице и холодный отсвет
+     * на бороде и шляпе. Глаза горят всё время, с лёгким мерцанием пламени.
+     */
+    private void drawMageEyes(Renderer renderer, double timeSeconds) {
+        float scale = MAGE_HEIGHT / MAGE_REST_HEIGHT;
+        float y = MAGE_BASE_Y + EYE_Y_LOCAL * scale;
+        float z = MAGE_Z + EYE_Z_LOCAL * scale;
+        float t = (float) timeSeconds;
+        for (int side = -1; side <= 1; side += 2) {
+            float x = side * EYE_X_LOCAL * scale;
+            float flicker = 0.82f + 0.10f * (float) Math.sin(t * 11.3d + side)
+                    + 0.08f * (float) Math.sin(t * 19.7d + side * 2.1d);
+            renderer.drawSprite(x, y, z + 0.02f, 0.21f, 0.14f, Sprite.GLOW,
+                    0.12f, 0.42f, 1.0f, 0.92f * flicker);
+            renderer.drawSprite(x, y, z + 0.03f, 0.085f, 0.055f, Sprite.GLOW,
+                    0.78f, 0.93f, 1.0f, 0.96f);
+            renderer.drawSprite(x, y + 0.07f, z + 0.03f, 0.075f, 0.20f,
+                    Sprite.FLAME, 0.16f, 0.44f, 1.0f, 0.55f * flicker);
+            renderer.drawSprite(x, y + 0.16f + 0.03f * flicker, z + 0.03f,
+                    0.035f, 0.095f, Sprite.GLOW, 0.28f, 0.58f, 1.0f,
+                    0.42f * flicker);
+        }
+    }
+
+    private void updateMageLights(int scorer, double elapsed, double timeSeconds) {
+        float scale = MAGE_HEIGHT / MAGE_REST_HEIGHT;
+        float t = (float) timeSeconds;
+        if (scorer != 0) {
+            float x = -Math.signum(scorer) * PALM_X_LOCAL * scale;
+            float y = MAGE_BASE_Y + PALM_Y_LOCAL * scale;
+            float z = MAGE_Z + PALM_Z_LOCAL * scale;
+            mageLight.position().set(x, y + 0.18f, z + 0.12f);
+            float rise = smoothstep(0.04f, 0.34f, (float) elapsed);
+            float fade = 1f - smoothstep(1.25f, 1.80f, (float) elapsed);
+            float flicker = 0.82f + 0.12f * (float) Math.sin(t * 17.3d)
+                    + 0.06f * (float) Math.sin(t * 29.1d + 1.2d);
+            mageLight.color().set(1.0f, 0.42f, 0.10f)
+                    .mul(1.8f * rise * fade * flicker);
+        } else {
+            mageLight.color().set(0f, 0f, 0f);
+        }
+        float eyeFlicker = 0.80f + 0.12f * (float) Math.sin(t * 9.3d)
+                + 0.08f * (float) Math.sin(t * 17.1d + 0.7d);
+        eyeLight.position().set(0f, MAGE_BASE_Y + EYE_Y_LOCAL * scale,
+                MAGE_Z + EYE_Z_LOCAL * scale + 0.20f);
+        eyeLight.color().set(0.10f, 0.34f, 0.95f).mul(0.42f * eyeFlicker);
+    }
+
+    /** Проецирует ладонь поднятой руки мага в экранные доли окна. */
+    private void projectAwardAnchor(Renderer renderer, int scorer) {
+        float scale = MAGE_HEIGHT / MAGE_REST_HEIGHT;
+        float palmX = -Math.signum(scorer) * PALM_X_LOCAL * scale;
+        float palmY = MAGE_BASE_Y + PALM_Y_LOCAL * scale;
+        float palmZ = MAGE_Z + PALM_Z_LOCAL * scale;
+        Camera cam = hall.camera();
+        cam.view(projectView);
+        float aspect = renderer.viewAspect();
+        if (!(aspect > 0.05f) || aspect > 50f) {
+            aspect = 16f / 9f;
+        }
+        cam.projection(aspect, projectProj);
+        projectClip.set(palmX, palmY, palmZ, 1f).mul(projectView).mul(projectProj);
+        if (projectClip.w > 1e-4f) {
+            float ndcX = projectClip.x / projectClip.w;
+            float ndcY = projectClip.y / projectClip.w;
+            anchorX = Math.max(0f, Math.min(1f, (ndcX + 1f) * 0.5f));
+            anchorY = Math.max(0f, Math.min(1f, (1f - ndcY) * 0.5f));
+        }
+    }
+
+    private static float smoothstep(float edge0, float edge1, float value) {
+        if (edge1 <= edge0) {
+            return value >= edge1 ? 1f : 0f;
+        }
+        float k = Math.max(0f, Math.min(1f, (value - edge0) / (edge1 - edge0)));
+        return k * k * (3f - 2f * k);
     }
 
     /** Сколько точек шлейфа живо сейчас (для тестов). */

@@ -42,6 +42,9 @@ public final class Hall {
      * висят над полом.
      */
     public static final float CARPET_TOP_Y = FLOOR_Y + 0.047f;
+    /** Центр трона по Z и верх мягкого сиденья: на него садится маг. */
+    public static final float THRONE_Z = -9.6f;
+    public static final float THRONE_SEAT_TOP_Y = 0.04f;
     /** Положения свечей в долях высоты модели (замерены по glTF-узлу 02). */
     private static final float[] CANDLE_X = {-0.410f, -0.001f, 0.407f};
     private static final float[] CANDLE_BASE = {0.921f, 0.989f, 0.919f};

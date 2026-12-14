@@ -1,15 +1,19 @@
 package ru.morgan.oldgames.core.game.pong;
 
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
 import ru.morgan.oldgames.core.game.BasicGameContext;
+import ru.morgan.oldgames.core.game.HudModel;
 import ru.morgan.oldgames.core.game.LevelConfig;
 import ru.morgan.oldgames.core.game.LevelOutcome;
 import ru.morgan.oldgames.core.input.Action;
 import ru.morgan.oldgames.core.input.InputState;
+import ru.morgan.oldgames.core.platform.Audio;
 import ru.morgan.oldgames.core.platform.Clock;
 import ru.morgan.oldgames.core.platform.SilentAudio;
 import ru.morgan.oldgames.core.progress.LevelRules;
@@ -183,14 +187,16 @@ class PongGameTest {
     void missedBallFliesOffScreenDuringPointDelay() {
         PongGame game = new PongGame();
         TestClock clock = new TestClock();
-        start(game, game.levelConfig(1L, 4), clock);
+        BasicGameContext context = start(game, game.levelConfig(1L, 4), clock);
         // Мяч у самой линии гола: ИИ стоит в другом углу и пропускает.
         game.debugBeginRally(PongArena.HALF_LENGTH - 0.5f, 0f, 14f, 0f);
         game.debugPlaceAi(-PongArena.HALF_WIDTH);
-        for (int tick = 0; tick < 30 && game.debugPlayerGoals() == 0; tick++) {
+        for (int tick = 0; tick < 30 && !context.hud().awardActive(); tick++) {
             tick(game, clock, InputState.IDLE);
         }
-        assertEquals(1, game.debugPlayerGoals(), "мяч должен влететь в ворота");
+        assertTrue(context.hud().awardActive(), "мяч влетел в ворота — маг вручает очко");
+        assertEquals(0, game.debugPlayerGoals(),
+                "счёт прибавляется только когда очко долетает до HUD");
         float atGoal = game.debugBallX();
         for (int tick = 0; tick < 8; tick++) {
             tick(game, clock, InputState.IDLE);
@@ -429,6 +435,111 @@ class PongGameTest {
         }
     }
 
+    @Test
+    void fightAnnouncementStartsEachRallyWithRussianVoice() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        RecordingAudio audio = new RecordingAudio();
+        LevelConfig config = game.levelConfig(1L, 4);
+        BasicGameContext context = start(game, config, clock, audio, "ru");
+
+        assertEquals(0, audio.count(Audio.Cue.FIGHT_RU), "до подачи голоса нет");
+        for (int tick = 0; tick < 60; tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertEquals(1, audio.count(Audio.Cue.FIGHT_RU),
+                "подача звучит синтетическим голосом «Сражайтесь»");
+        assertEquals(0, audio.count(Audio.Cue.FIGHT_EN),
+                "в русской версии английский голос не звучит");
+        assertTrue(context.hud().announcementAge() >= 0f,
+                "в начале розыгрыша показана огненная надпись");
+        for (int tick = 0; tick < 100; tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertTrue(context.hud().announcementAge() < 0f,
+                "надпись гаснет через " + HudModel.ANNOUNCEMENT_SECONDS + " с");
+
+        // Гол и следующий розыгрыш: голос и надпись звучат снова.
+        game.debugBeginRally(PongArena.HALF_LENGTH - 0.5f, 0f, 14f, 0f);
+        game.debugPlaceAi(-PongArena.HALF_WIDTH);
+        for (int tick = 0; tick < 30 && !context.hud().awardActive(); tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+        for (int tick = 0; tick < 400 && audio.count(Audio.Cue.FIGHT_RU) < 2; tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertEquals(2, audio.count(Audio.Cue.FIGHT_RU),
+                "каждый новый розыгрыш начинается с голоса");
+        assertTrue(context.hud().announcementAge() >= 0f,
+                "и с огненной надписи");
+    }
+
+    @Test
+    void fightAnnouncementUsesEnglishVoiceInEnglishVersion() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        RecordingAudio audio = new RecordingAudio();
+        LevelConfig config = game.levelConfig(1L, 4);
+        BasicGameContext context = start(game, config, clock, audio, "en");
+        for (int tick = 0; tick < 60; tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertEquals(1, audio.count(Audio.Cue.FIGHT_EN),
+                "в английской версии звучит «Fight»");
+        assertEquals(0, audio.count(Audio.Cue.FIGHT_RU),
+                "русский голос в английской версии не звучит");
+        assertTrue(context.hud().announcementAge() >= 0f);
+    }
+
+    @Test
+    void scoreIsAddedWhenFirePointReachesHud() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        BasicGameContext context = start(game, game.levelConfig(1L, 4), clock);
+        game.debugBeginRally(PongArena.HALF_LENGTH - 0.5f, 0f, 14f, 0f);
+        game.debugPlaceAi(-PongArena.HALF_WIDTH);
+        for (int tick = 0; tick < 30 && !context.hud().awardActive(); tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertTrue(context.hud().awardActive(), "гол запускает вручение очка");
+        assertEquals(1, context.hud().awardSide(), "очко игроку — слева");
+        assertEquals(1, context.hud().awardPoints());
+        assertEquals("0", context.hud().left(), "до долёта очка счёт не меняется");
+        assertEquals(0, game.debugPlayerGoals());
+
+        while (context.hud().awardAge() < HudModel.AWARD_ARRIVAL_SECONDS - 0.05f) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertEquals("0", context.hud().left(), "пока очко в полёте, HUD не прибавляет");
+        while (context.hud().awardAge() < HudModel.AWARD_ARRIVAL_SECONDS + 0.02f) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertEquals("1", context.hud().left(), "очко долетело — счёт прибавился");
+        assertEquals(1, game.debugPlayerGoals());
+        assertTrue(context.hud().awardActive(),
+                "после долёта сцена ещё доигрывает вспышку");
+    }
+
+    @Test
+    void opponentScoreIsAwardedOnTheRightSide() {
+        PongGame game = new PongGame();
+        TestClock clock = new TestClock();
+        BasicGameContext context = start(game, game.levelConfig(1L, 4), clock);
+        game.debugBeginRally(-PongArena.HALF_LENGTH + 0.5f, 0f, -14f, 0f);
+        game.debugPlacePlayer(PongArena.HALF_WIDTH);
+        for (int tick = 0; tick < 30 && !context.hud().awardActive(); tick++) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertTrue(context.hud().awardActive());
+        assertEquals(-1, context.hud().awardSide(), "очко сопернику — справа");
+        assertEquals("0", context.hud().right());
+        while (context.hud().awardAge() < HudModel.AWARD_ARRIVAL_SECONDS + 0.02f) {
+            tick(game, clock, InputState.IDLE);
+        }
+        assertEquals("1", context.hud().right(), "счёт соперника прибавился в момент долёта");
+        assertEquals("0", context.hud().left());
+    }
+
     private long[][] simulate(long seed, int level, int ticks) {
         PongGame game = new PongGame();
         TestClock clock = new TestClock();
@@ -479,11 +590,48 @@ class PongGameTest {
     }
 
     private static BasicGameContext start(PongGame game, LevelConfig config, TestClock clock) {
-        BasicGameContext context = new BasicGameContext(new SilentAudio(),
-                config.scoreTarget(), config.scoreMultiplier(), config.seed(), clock);
+        return start(game, config, clock, new SilentAudio(), "ru");
+    }
+
+    private static BasicGameContext start(PongGame game, LevelConfig config, TestClock clock,
+                                          Audio audio, String language) {
+        BasicGameContext context = new BasicGameContext(audio,
+                config.scoreTarget(), config.scoreMultiplier(), config.seed(), clock,
+                language);
         context.markStarted();
         game.start(config, context);
         return context;
+    }
+
+    private static final class RecordingAudio implements Audio {
+        private final List<Cue> cues = new ArrayList<>();
+
+        @Override
+        public void play(Cue cue) {
+            cues.add(cue);
+        }
+
+        @Override
+        public void setMusic(MusicTrack track) {
+        }
+
+        @Override
+        public void setVolumes(float master, float music, float sfx) {
+        }
+
+        @Override
+        public void close() {
+        }
+
+        private int count(Cue cue) {
+            int count = 0;
+            for (Cue played : cues) {
+                if (played == cue) {
+                    count++;
+                }
+            }
+            return count;
+        }
     }
 
     private static void tick(PongGame game, TestClock clock, InputState input) {

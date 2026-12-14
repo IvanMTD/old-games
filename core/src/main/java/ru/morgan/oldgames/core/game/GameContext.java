@@ -31,4 +31,9 @@ public interface GameContext {
 
     /** Время уровня без пауз, секунды. */
     double elapsedSeconds();
+
+    /** Язык версии игры на момент запуска уровня: "ru" или "en". */
+    default String language() {
+        return "ru";
+    }
 }

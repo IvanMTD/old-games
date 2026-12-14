@@ -17,6 +17,7 @@ public final class BasicGameContext implements GameContext {
     private final int multiplier;
     private final Random random;
     private final Clock clock;
+    private final String language;
     private final HudModel hud = new HudModel();
 
     private long score;
@@ -26,11 +27,22 @@ public final class BasicGameContext implements GameContext {
     private boolean running;
 
     public BasicGameContext(Audio audio, long target, int multiplier, long seed, Clock clock) {
+        this(audio, target, multiplier, seed, clock, "ru");
+    }
+
+    public BasicGameContext(Audio audio, long target, int multiplier, long seed, Clock clock,
+                            String language) {
         this.audio = audio;
         this.target = target;
         this.multiplier = multiplier;
         this.random = new Random(seed);
         this.clock = clock;
+        this.language = "en".equalsIgnoreCase(language) ? "en" : "ru";
+    }
+
+    @Override
+    public String language() {
+        return language;
     }
 
     /** Запускает таймер уровня (после отсчёта 3–2–1). */

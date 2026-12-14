@@ -45,7 +45,8 @@ public final class App implements AutoCloseable {
         this.strings = new Strings(Strings.RU);
         this.settings = new Settings(saves, platform, strings);
         this.games = GameRegistry.standard();
-        this.runs = new RunService(saves, games, platform.clock(), platform.audio());
+        this.runs = new RunService(saves, games, platform.clock(), platform.audio(),
+                strings::language);
         this.screens = new ScreenManager(this);
     }
 

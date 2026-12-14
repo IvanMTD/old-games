@@ -71,6 +71,12 @@ class PongScoringTest {
             game.debugBeginRally(0f, 0f, 80f, 0f);
             runUntilGoal(game, context, clock);
         }
+        // Десятый гол сначала долетает до HUD, и только потом матч завершается:
+        // сцена вручения очка доигрывает до конца.
+        for (int tick = 0; tick < 240 && !game.outcome().finished(); tick++) {
+            game.update(STEP, InputState.IDLE);
+            clock.now += STEP;
+        }
 
         LevelOutcome outcome = game.outcome();
         assertEquals(LevelOutcome.Status.COMPLETED, outcome.status());

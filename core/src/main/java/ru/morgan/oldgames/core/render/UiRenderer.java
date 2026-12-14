@@ -77,4 +77,55 @@ public interface UiRenderer {
     void pushClip(float x, float y, float width, float height);
 
     void popClip();
+
+    /**
+     * Огненная надпись-анонс начала розыгрыша («Сражайтесь!» / «Fight!»).
+     * {@code progress} — доля времени жизни от 0 до 1: бэкенд сам делает
+     * вспышку в начале, мерцание и затухание в конце. По умолчанию рисуется
+     * обычным текстом, чтобы тестовые бэкенды не ломались.
+     */
+    default void fireText(String text, float centerX, float y, float sizeDp,
+                          float progress, double timeSeconds) {
+        if (text == null || text.isEmpty() || progress < 0f || progress > 1f) {
+            return;
+        }
+        float fade = Math.min(1f, Math.min(progress / 0.12f, (1f - progress) / 0.22f));
+        int alpha = Math.max(0, Math.min(255, Math.round(fade * 255f)));
+        text(text, centerX, y, sizeDp, (alpha << 24) | 0x00FF8A1E,
+                TextAlign.CENTER, FontFace.DISPLAY);
+    }
+
+    /**
+     * Вспышка в месте прибытия очка (HUD): мягкий расходящийся ореол с искрами.
+     * {@code progress} — доля времени жизни 0..1. По умолчанию — слабый огонёк
+     * через {@link #fireOrb}, чтобы не перекрывать цифру счёта.
+     */
+    default void fireBurst(float centerX, float centerY, float radiusDp,
+                           float progress, double timeSeconds) {
+        if (progress < 0f || progress > 1f) {
+            return;
+        }
+        fireOrb(centerX, centerY, radiusDp * (0.8f + 0.6f * progress), "",
+                0.55f * (1f - progress), timeSeconds);
+    }
+
+    /**
+     * Огненный шар-очко: светящийся ореол, ядро и, если задан {@code label},
+     * цифра очка в центре. {@code alpha} — общая яркость 0..1.
+     */
+    default void fireOrb(float centerX, float centerY, float radiusDp, String label,
+                         float alpha, double timeSeconds) {
+        if (alpha <= 0f || radiusDp <= 0f) {
+            return;
+        }
+        int a = Math.max(0, Math.min(255, Math.round(Math.min(1f, alpha) * 220f)));
+        rect(centerX - radiusDp, centerY - radiusDp, radiusDp * 2f, radiusDp * 2f,
+                (a << 24) | 0x00FF8A1E);
+        if (label != null && !label.isEmpty()) {
+            text(label, centerX, centerY - radiusDp * 0.62f, radiusDp * 1.25f,
+                    (Math.max(0, Math.min(255, Math.round(Math.min(1f, alpha) * 255f))) << 24)
+                            | 0x00FFF2C0,
+                    TextAlign.CENTER, FontFace.DISPLAY);
+        }
+    }
 }

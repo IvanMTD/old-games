@@ -121,6 +121,57 @@ class PongSceneTest {
                 "после разжигания у ядра рисуется пламя");
     }
 
+    @Test
+    void mageSitsOnThroneAndRaisesTheScorersArm() {
+        Calls calls = new Calls();
+        calls.animatedModel = true;
+        PongScene scene = new PongScene();
+        scene.render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
+                0f, 0f, 1.8f, 1d, false, true);
+        assertEquals("dwarf_mage_animated", calls.animatedId,
+                "на троне сидит дворф-маг");
+        assertEquals("throne idle", calls.animatedClip,
+                "в покое маг сидит на троне");
+
+        scene.onGoal(1, 1d);
+        scene.render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
+                0f, 0f, 1.8f, 1.5d, false, true);
+        assertEquals("grant right", calls.animatedClip,
+                "игроку слева — поднимается правая рука мага (левая сторона экрана)");
+        assertTrue(scene.awardAnchorX() < 0.5f,
+                "ладонь поднятой руки слева по экрану: " + scene.awardAnchorX());
+
+        scene.onGoal(-1, 3d);
+        scene.render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
+                0f, 0f, 1.8f, 3.5d, false, true);
+        assertEquals("grant left", calls.animatedClip,
+                "сопернику справа — поднимается левая рука мага (правая сторона экрана)");
+        assertTrue(scene.awardAnchorX() > 0.5f,
+                "ладонь поднятой руки справа по экрану: " + scene.awardAnchorX());
+
+        scene.render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
+                0f, 0f, 1.8f, 5.2d, false, true);
+        assertEquals("throne idle", calls.animatedClip,
+                "после клипа вручения маг возвращается к позе на троне");
+    }
+
+    @Test
+    void mageEyesBurnWithBlueFire() {
+        Calls calls = new Calls();
+        new PongScene().render(calls.renderer(), 0f, PongArena.BALL_CENTER_Y, 0f,
+                0f, 0f, 1.8f, 1d, false, true);
+        boolean blueEyes = false;
+        for (SpriteCall sprite : calls.sprites) {
+            if (Math.abs(sprite.x()) < 1.0f && sprite.y() > 1.5f
+                    && sprite.z() < -7f && sprite.blue() > sprite.red() * 1.5f
+                    && sprite.blue() > 0.5f) {
+                blueEyes = true;
+                break;
+            }
+        }
+        assertTrue(blueEyes, "глаза мага должны гореть синим огнём");
+    }
+
     /** Вызов тени на столе: записаны позиция, размер и прозрачность. */
     private record ShadowCall(float x, float y, float z, float width, float alpha) {
     }
@@ -135,6 +186,10 @@ class PongSceneTest {
         private final List<WaveCall> waves = new ArrayList<>();
         private final List<SpriteCall> sprites = new ArrayList<>();
         private Lighting lighting;
+        private boolean animatedModel;
+        private String animatedId;
+        private String animatedClip;
+        private double animatedTime;
 
         private Renderer renderer() {
             return (Renderer) Proxy.newProxyInstance(
@@ -171,18 +226,28 @@ class PongSceneTest {
 
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) {
-            if ("setLighting".equals(method.getName())) {
+            String name = method.getName();
+            if ("setLighting".equals(name)) {
                 lighting = (Lighting) args[0];
-            } else if ("drawShadow".equals(method.getName())) {
+            } else if ("hasAnimatedModel".equals(name)) {
+                return animatedModel;
+            } else if ("drawAnimatedModel".equals(name)) {
+                if ("dwarf_mage_animated".equals(args[0])) {
+                    animatedId = (String) args[0];
+                    animatedClip = (String) args[6];
+                    animatedTime = (Double) args[7];
+                }
+            } else if ("drawShadow".equals(name)) {
                 shadows.add(new ShadowCall((Float) args[0], (Float) args[1],
                         (Float) args[2], (Float) args[3], (Float) args[8]));
-            } else if ("drawSpriteFlat".equals(method.getName())
+            } else if ("drawSpriteFlat".equals(name)
                     && args[5] == Sprite.WAVE) {
                 waves.add(new WaveCall((Float) args[0], (Float) args[1],
                         (Float) args[2], (Float) args[6], (Float) args[8]));
-            } else if ("drawSprite".equals(method.getName())) {
-                sprites.add(new SpriteCall((Float) args[0], (Float) args[2],
-                        (Sprite) args[5]));
+            } else if ("drawSprite".equals(name)) {
+                sprites.add(new SpriteCall((Float) args[0], (Float) args[1],
+                        (Float) args[2], (Sprite) args[5], (Float) args[6],
+                        (Float) args[7], (Float) args[8]));
             }
             Class<?> type = method.getReturnType();
             if (type == boolean.class) {
@@ -198,7 +263,8 @@ class PongSceneTest {
         }
     }
 
-    /** Вызов спрайта: позиция на сцене и тип спрайта. */
-    private record SpriteCall(float x, float z, Sprite sprite) {
+    /** Вызов спрайта: позиция на сцене, тип и цвет. */
+    private record SpriteCall(float x, float y, float z, Sprite sprite,
+                              float red, float green, float blue) {
     }
 }

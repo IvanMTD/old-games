@@ -225,22 +225,37 @@ public final class DesktopLauncher {
             // Отсчёт старта: здесь видно название фичи уровня и множитель.
             pumpPlay(app, renderer, manualClock, 30, false);
             capture(window, outputDir.resolve("05a-countdown.png"));
-            // Отдельный кадр в момент выпада щитом: на нём видно, что гном
-            // отбивает мяч щитом, а не просто стоит за доской.
-            pumpPlay(app, renderer, manualClock, 244, false);
-            // Мяч после отскока от стола: на столе виден V-образный след, а
-            // тень сжалась под мячом. Кадр 274 сценария.
-            capture(window, outputDir.resolve("05l-floor-bounce.png"));
-            pumpPlay(app, renderer, manualClock, 12, false);
-            // Гол на этом розыгрыше (0:1) случается на 286-м кадре игры:
-            // в старой версии мяч замирал на линии гола, теперь улетает.
-            capture(window, outputDir.resolve("05j-goal.png"));
-            pumpPlay(app, renderer, manualClock, 10, false);
-            capture(window, outputDir.resolve("05j2-goal-exit.png"));
-            pumpPlay(app, renderer, manualClock, 10, false);
-            capture(window, outputDir.resolve("05j3-goal-offscreen.png"));
-            pumpPlay(app, renderer, manualClock, 54, false);
+            // Пауза перед первой подачей: маг сидит на троне, глаза горят
+            // синим, мяч ещё в центре, огненной надписи нет.
+            pumpPlay(app, renderer, manualClock, 155, false);
             capture(window, outputDir.resolve("05-pong.png"));
+            // Подача: в начале розыгрыша звучит «Сражайтесь!» и вспыхивает
+            // огненная надпись. Кадр — через 0,15 с после старта мяча.
+            pumpPlayUntilAnnouncement(app, renderer, manualClock, 0.15f);
+            capture(window, outputDir.resolve("05fight.png"));
+            // Мяч после отскока от стола: на столе виден V-образный след, а
+            // тень сжалась под мячом.
+            pumpPlay(app, renderer, manualClock, 30, false);
+            capture(window, outputDir.resolve("05l-floor-bounce.png"));
+            // Гол (0:1): мяч улетает, а маг поднимает руку со стороны того,
+            // кому присуждено очко; очко летит в HUD.
+            pumpPlayUntilAward(app, renderer, manualClock, 0f);
+            capture(window, outputDir.resolve("05j-goal.png"));
+            pumpPlayUntilAward(app, renderer, manualClock, 0.18f);
+            capture(window, outputDir.resolve("05j2-goal-exit.png"));
+            pumpPlayUntilAward(app, renderer, manualClock, 0.34f);
+            capture(window, outputDir.resolve("05j3-goal-offscreen.png"));
+            pumpPlayUntilAward(app, renderer, manualClock, 0.62f);
+            capture(window, outputDir.resolve("05m-award-palm.png"));
+            pumpPlayUntilAward(app, renderer, manualClock, 0.92f);
+            capture(window, outputDir.resolve("05n-award-flight.png"));
+            pumpPlayUntilAward(app, renderer, manualClock, 1.30f);
+            capture(window, outputDir.resolve("05o-award-hud.png"));
+            pumpPlayUntilAward(app, renderer, manualClock, 1.60f);
+            capture(window, outputDir.resolve("05p-award-hold.png"));
+            // Следующий розыгрыш: снова голос и огненная надпись.
+            pumpPlayUntilAnnouncement(app, renderer, manualClock, 0.15f);
+            capture(window, outputDir.resolve("05fight2.png"));
             // Тот же кадр без параллакса: видно вклад height-карт, а не normal map.
             app.settings().setParallax(false);
             app.screens().render(renderer, 0.5d);
@@ -308,6 +323,7 @@ public final class DesktopLauncher {
 
             captureSummary(app, renderer, manualClock, window, repository, profile, outputDir);
             captureResetCounter(app, renderer, window, manualClock, repository, profile, outputDir);
+            captureEnglishFight(app, renderer, manualClock, window, repository, profile, outputDir);
         } catch (RuntimeException ex) {
             LOG.log(Level.SEVERE, "Не удалось снять скриншоты", ex);
             throw ex;
@@ -401,6 +417,26 @@ public final class DesktopLauncher {
     }
 
     /**
+     * Английская версия: на старте розыгрыша на экране «Fight!» (вместо
+     * «Сражайтесь!») и играет английский голосовой эффект. Кадр снят с тем же
+     * окном, темой и сценой, что и русский анонс.
+     */
+    private static void captureEnglishFight(App app, GlRenderer renderer, ManualClock clock,
+                                            DesktopWindow window, H2SaveRepository repository,
+                                            Profile profile, Path outputDir) {
+        app.strings().setLanguage("en");
+        app.runs().clearActive();
+        GameRun run = repository.startRun(profile.id(), "PONG", 777L);
+        app.runs().resume(run.id()).join();
+        app.screens().reset(new PlayScreen(app));
+        pumpPlay(app, renderer, clock, 30, false);
+        pumpPlayUntilAnnouncement(app, renderer, clock, 0.15f);
+        capture(window, outputDir.resolve("05fight-en.png"));
+        app.strings().setLanguage("ru");
+        app.runs().leaveSession();
+    }
+
+    /**
      * Крупный план каменного пола: проверка рельефа height-карты, а не только
      * сдвига рисунка. Камера стоит у напольного канделябра — там пол освещён.
      */
@@ -440,6 +476,52 @@ public final class DesktopLauncher {
             app.screens().render(renderer, 0.5d);
             app.runPosted();
         }
+    }
+
+    /** Крутит игру, пока не наступит нужный возраст сцены вручения очка. */
+    private static void pumpPlayUntilAward(App app, GlRenderer renderer, ManualClock clock,
+                                           float targetAge) {
+        FixedStep fixedStep = new FixedStep();
+        UiRenderer ui = renderer.ui();
+        for (int frame = 0; frame < 900; frame++) {
+            float age = app.screens().top() instanceof PlayScreen play
+                    ? play.awardAge() : -1f;
+            if (age >= targetAge) {
+                return;
+            }
+            pumpPlayFrame(app, renderer, clock, fixedStep, ui, frame, false);
+        }
+        throw new IllegalStateException("Сцена вручения очка не началась");
+    }
+
+    /** Крутит игру, пока не наступит нужный возраст огненного анонса розыгрыша. */
+    private static void pumpPlayUntilAnnouncement(App app, GlRenderer renderer,
+                                                  ManualClock clock, float targetAge) {
+        FixedStep fixedStep = new FixedStep();
+        UiRenderer ui = renderer.ui();
+        for (int frame = 0; frame < 1200; frame++) {
+            float age = app.screens().top() instanceof PlayScreen play
+                    ? play.announcementAge() : -1f;
+            if (age >= targetAge) {
+                return;
+            }
+            pumpPlayFrame(app, renderer, clock, fixedStep, ui, frame, false);
+        }
+        throw new IllegalStateException("Огненный анонс розыгрыша не начался");
+    }
+
+    private static void pumpPlayFrame(App app, GlRenderer renderer, ManualClock clock,
+                                      FixedStep fixedStep, UiRenderer ui, int frame,
+                                      boolean pause) {
+        renderer.refreshViewport();
+        clock.advance(1d / 60d);
+        app.tick();
+        float pointerY = 0.5f + 0.35f * (float) Math.sin(frame / 22d);
+        InputState input = new InputState(0f, 0f, 0.5f, pointerY,
+                false, false, pause, Set.of(), Set.of());
+        fixedStep.advance(1d / 60d, step -> app.screens().update(step, input, ui));
+        app.screens().render(renderer, 0.5d);
+        app.runPosted();
     }
 
     private static void pumpPlay(App app, GlRenderer renderer, ManualClock clock, int frames, boolean pause) {

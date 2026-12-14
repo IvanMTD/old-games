@@ -7,6 +7,7 @@ import java.util.Map;
 import ru.morgan.oldgames.core.game.Difficulty;
 import ru.morgan.oldgames.core.game.Game;
 import ru.morgan.oldgames.core.game.GameContext;
+import ru.morgan.oldgames.core.game.HudModel;
 import ru.morgan.oldgames.core.game.LevelConfig;
 import ru.morgan.oldgames.core.game.LevelOutcome;
 import ru.morgan.oldgames.core.input.Action;
@@ -39,8 +40,15 @@ public final class PongGame implements Game {
     private static final float MAX_BOUNCE_ANGLE = (float) Math.toRadians(60);
     private static final float MIN_BOUNCE_OFFSET = 0.09f;
     private static final float MAX_STEP_DISTANCE = PongArena.BALL_RADIUS * 0.5f;
-    private static final float POINT_DELAY = 0.9f;
+    /**
+     * Пауза после гола: маг поднимает руку, огненное очко появляется на ладони,
+     * летит в HUD и только тогда прибавляется счёт. Длительность совпадает с
+     * клипом вручения очка, поэтому рука не обрывается на смене клипа.
+     */
+    private static final float POINT_DELAY = HudModel.AWARD_TOTAL_SECONDS;
     private static final float SERVE_DELAY = 0.9f;
+    private static final String LANGUAGE_EN = "en";
+    private static final String LANGUAGE_RU = "ru";
     /**
      * Поле удара: мяч в паре клеток до и после плоскости щита. В этом окне
      * пробел готовит супер-удар, в том числе сразу после отскока от щита.
@@ -117,6 +125,11 @@ public final class PongGame implements Game {
     private int aiGoals;
     private int lastScorer;
     private float phaseTimer;
+    /** Гол забит, но в HUD ещё не засчитан: очко летит к счёту. */
+    private int pendingScorer;
+    private int pendingGoals;
+    private float pointElapsed;
+    private boolean scoreApplied = true;
 
     private float aiTarget = Float.NaN;
     private float aiTargetTimer;
@@ -230,6 +243,12 @@ public final class PongGame implements Game {
         this.superShot = false;
         this.ballHits = 0;
         this.ballBurning = false;
+        this.pendingScorer = 0;
+        this.pendingGoals = 0;
+        this.pointElapsed = 0f;
+        this.scoreApplied = true;
+        context.hud().clearAnnouncement();
+        context.hud().endAward();
 
         resetServe(levelConfig.floatParam("serveDelay", SERVE_DELAY));
         updateHud();
@@ -252,6 +271,11 @@ public final class PongGame implements Game {
         superArmed = false;
         superShot = false;
         ballLeaving = false;
+        pendingScorer = 0;
+        pendingGoals = 0;
+        pointElapsed = 0f;
+        scoreApplied = true;
+        context.hud().endAward();
         scene.onSuperCancelled();
     }
 
@@ -266,6 +290,7 @@ public final class PongGame implements Game {
         previousPlayerY = playerY;
         previousAiY = aiY;
 
+        advanceAnnouncement((float) fixedDt);
         movePlayer(fixedDt, input);
         moveAi(fixedDt);
 
@@ -277,8 +302,13 @@ public final class PongGame implements Game {
                 }
             }
             case POINT -> {
+                pointElapsed += (float) fixedDt;
                 if (ballLeaving) {
                     flyOutBall((float) fixedDt);
+                }
+                context.hud().setAwardAge(pointElapsed);
+                if (!scoreApplied && pointElapsed >= HudModel.AWARD_ARRIVAL_SECONDS) {
+                    applyPendingScore();
                 }
                 phaseTimer -= (float) fixedDt;
                 if (phaseTimer <= 0f) {
@@ -350,8 +380,24 @@ public final class PongGame implements Game {
         aiY = clamp(aiY, -limit, limit);
     }
 
+    private void advanceAnnouncement(float dt) {
+        float age = context.hud().announcementAge();
+        if (age < 0f) {
+            return;
+        }
+        age += dt;
+        if (age >= HudModel.ANNOUNCEMENT_SECONDS) {
+            context.hud().clearAnnouncement();
+        } else {
+            context.hud().setAnnouncementAge(age);
+        }
+    }
+
     private void launchServe() {
         phase = Phase.RALLY;
+        context.hud().announce();
+        boolean english = LANGUAGE_EN.equalsIgnoreCase(context.language());
+        context.audio().play(english ? Audio.Cue.FIGHT_EN : Audio.Cue.FIGHT_RU);
         float direction;
         if (lastScorer > 0) {
             direction = 1f;
@@ -563,29 +609,38 @@ public final class PongGame implements Game {
     }
 
     private void scoreGoal(boolean playerScored) {
-        if (playerScored) {
-            // Пропущенный соперником супер-мяч приносит удвоенные очки; счёт
-            // матча не выходит за победные десять.
-            int goals = superShot ? SUPER_GOAL_GOALS : 1;
-            playerGoals = Math.min(MATCH_GOALS, playerGoals + goals);
-            lastScorer = 1;
-            context.audio().play(Audio.Cue.GOAL);
-        } else {
-            aiGoals++;
-            lastScorer = -1;
-            context.audio().play(Audio.Cue.GOAL);
-        }
+        // Гол засчитывается не в момент касания линии, а когда огненное очко
+        // долетает до HUD: до этого счёт и HUD показывают прежние значения.
+        int goals = playerScored ? (superShot ? SUPER_GOAL_GOALS : 1) : 1;
+        lastScorer = playerScored ? 1 : -1;
+        pendingScorer = lastScorer;
+        pendingGoals = goals;
+        pointElapsed = 0f;
+        scoreApplied = false;
         superArmed = false;
         superShot = false;
         // Пропущенный мяч уходит за экран, а не замирает на линии гола.
         ballLeaving = true;
         scene.onSuperCancelled();
+        scene.onGoal(lastScorer, context.elapsedSeconds());
+        context.hud().beginAward(lastScorer, goals);
+        context.hud().setAwardAge(0f);
+        context.audio().play(Audio.Cue.GOAL);
         phase = Phase.POINT;
         phaseTimer = config.floatParam("pointDelay", POINT_DELAY);
-        updateHud();
-        if (matchFinished()) {
-            finishMatch();
+    }
+
+    /** Очко долетело до HUD: прибавляем голы (один или два за супер-удар). */
+    private void applyPendingScore() {
+        if (pendingScorer > 0) {
+            // Пропущенный соперником супер-мяч приносит удвоенные очки; счёт
+            // матча не выходит за победные десять.
+            playerGoals = Math.min(MATCH_GOALS, playerGoals + pendingGoals);
+        } else if (pendingScorer < 0) {
+            aiGoals += pendingGoals;
         }
+        scoreApplied = true;
+        updateHud();
     }
 
     private boolean matchFinished() {
@@ -642,6 +697,8 @@ public final class PongGame implements Game {
             context.audio().play(Audio.Cue.LOSE);
         }
         phase = Phase.DONE;
+        context.hud().clearAnnouncement();
+        context.hud().endAward();
         updateHud();
     }
 
@@ -670,6 +727,9 @@ public final class PongGame implements Game {
                 paddleHalfHeight,
                 context == null ? 0d : context.elapsedSeconds(), superShot,
                 ballBurning);
+        if (context != null && context.hud().awardActive()) {
+            context.hud().setAwardAnchor(scene.awardAnchorX(), scene.awardAnchorY());
+        }
     }
 
     @Override
@@ -691,6 +751,13 @@ public final class PongGame implements Game {
 
     void debugBeginRally(float x, float y, float vx, float vy) {
         phase = Phase.RALLY;
+        pendingScorer = 0;
+        pendingGoals = 0;
+        pointElapsed = 0f;
+        scoreApplied = true;
+        if (context != null) {
+            context.hud().endAward();
+        }
         ballX = x;
         ballY = y;
         previousBallX = x;

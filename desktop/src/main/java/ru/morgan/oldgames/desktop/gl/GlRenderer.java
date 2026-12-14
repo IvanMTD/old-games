@@ -836,6 +836,10 @@ public final class GlRenderer implements Renderer, UiRenderer {
     private int animatedCount;
 
     private final Matrix4f projection = new Matrix4f();
+    /** Радиальный градиент для 2D-огня: ореолы очка, искры и подсветка надписи. */
+    private int glowTexture;
+    /** Белый силуэт пламени для языков огня вокруг надписи и очка. */
+    private int flameTexture;
     private final Matrix4f viewMatrix = new Matrix4f();
     private final Matrix4f model = new Matrix4f();
     private final Matrix4f uiProjection = new Matrix4f();
@@ -1026,6 +1030,83 @@ public final class GlRenderer implements Renderer, UiRenderer {
         GL20.glVertexAttribPointer(2, 4, GL11.GL_FLOAT, false, stride, 4L * 4L);
         GL20.glEnableVertexAttribArray(2);
         GL30.glBindVertexArray(0);
+        this.glowTexture = createGlowTexture();
+        this.flameTexture = createFlameTexture();
+    }
+
+    /** Мягкий белый радиальный градиент 64×64 для 2D-ореолов огня. */
+    private static int createGlowTexture() {
+        int size = 64;
+        ByteBuffer pixels = BufferUtils.createByteBuffer(size * size * 4);
+        for (int y = 0; y < size; y++) {
+            double v = (y + 0.5d) / size - 0.5d;
+            for (int x = 0; x < size; x++) {
+                double u = (x + 0.5d) / size - 0.5d;
+                double distance = Math.sqrt(u * u + v * v) * 2d;
+                double alpha = Math.exp(-distance * distance * 4.5d);
+                alpha *= Math.max(0d, Math.min(1d, (1d - distance) * 8d));
+                pixels.put((byte) 255).put((byte) 255).put((byte) 255)
+                        .put((byte) Math.round(alpha * 255d));
+            }
+        }
+        pixels.flip();
+        int texture = GL11.glGenTextures();
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, size, size, 0,
+                GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER,
+                GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER,
+                GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S,
+                GL12.GL_CLAMP_TO_EDGE);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T,
+                GL12.GL_CLAMP_TO_EDGE);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+        return texture;
+    }
+
+    /**
+     * Белый силуэт языка пламени (верх — острие, низ — широкое основание).
+     * Цвет задаёт вершина при отрисовке, поэтому один силуэт даёт и оранжевое
+     * пламя, и жёлтую середину.
+     */
+    private static int createFlameTexture() {
+        int width = 64;
+        int height = 96;
+        ByteBuffer pixels = BufferUtils.createByteBuffer(width * height * 4);
+        for (int y = 0; y < height; y++) {
+            double fromBottom = 1d - (y + 0.5d) / height;
+            for (int x = 0; x < width; x++) {
+                double nx = (x + 0.5d) / width * 2d - 1d;
+                double bodyWidth = 0.20d + 0.66d * Math.pow(fromBottom, 0.75d);
+                double center = 0.05d * Math.sin(fromBottom * 9d + 1.3d)
+                        + 0.03d * Math.sin(fromBottom * 17d + 4.2d);
+                double dx = (nx - center) / bodyWidth;
+                double body = Math.exp(-dx * dx * 2.4d - fromBottom * 1.1d);
+                double tongue = Math.exp(-Math.pow((nx - 0.12d
+                        * Math.sin(fromBottom * 7d)) / (bodyWidth * 0.45d), 2d) * 5d)
+                        * Math.pow(fromBottom, 1.4d);
+                double alpha = Math.max(0d, Math.min(1d, body * 1.15d + tongue * 0.55d));
+                pixels.put((byte) 255).put((byte) 255).put((byte) 255)
+                        .put((byte) Math.round(alpha * 255d));
+            }
+        }
+        pixels.flip();
+        int texture = GL11.glGenTextures();
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, width, height, 0,
+                GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER,
+                GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER,
+                GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S,
+                GL12.GL_CLAMP_TO_EDGE);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T,
+                GL12.GL_CLAMP_TO_EDGE);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+        return texture;
     }
 
     /** Обновляет размеры и dp-масштаб до обновления экранов (до beginFrame). */
@@ -2102,6 +2183,258 @@ public final class GlRenderer implements Renderer, UiRenderer {
     }
 
     @Override
+    public void fireText(String text, float centerX, float y, float sizeDp,
+                         float progress, double timeSeconds) {
+        if (text == null || text.isEmpty() || sizeDp <= 0f
+                || progress < 0f || progress > 1f) {
+            return;
+        }
+        float fadeIn = smooth01(progress / 0.10f);
+        float fadeOut = smooth01((1f - progress) / 0.24f);
+        float alpha = Math.min(fadeIn, fadeOut);
+        if (alpha <= 0.002f) {
+            return;
+        }
+        float grow = 1f + 0.22f * (1f - smooth01(progress / 0.18f));
+        float size = sizeDp * grow;
+        float centerY = y + font.lineHeight(sizeDp, FontFace.DISPLAY) * 0.5f;
+        float lineHeight = font.lineHeight(size, FontFace.DISPLAY);
+        float totalWidth = font.textWidth(text, size, FontFace.DISPLAY);
+        float t = (float) timeSeconds;
+        float flicker = 0.86f + 0.09f * (float) Math.sin(t * 27d)
+                + 0.05f * (float) Math.sin(t * 43d + 1.1d);
+
+        // Тёплый ореол и искры за надписью.
+        bindUiTexture(glowTexture);
+        for (int i = 0; i < 7; i++) {
+            float hx = centerX + (i / 6f - 0.5f) * totalWidth * 1.02f;
+            float phase = t * 3.6f + i * 1.53f;
+            float hy = centerY + lineHeight * (0.10f
+                    + 0.12f * (float) Math.sin(phase * 0.8f + 0.4f));
+            glowQuad(hx, hy, lineHeight * (0.72f + 0.14f * (float) Math.sin(phase)),
+                    color(alpha * 0.42f * flicker, 255, 84, 8));
+            glowQuad(hx, hy + lineHeight * 0.08f,
+                    lineHeight * (0.36f + 0.10f * (float) Math.sin(phase + 1f)),
+                    color(alpha * 0.34f * flicker, 255, 170, 36));
+        }
+        for (int i = 0; i < 40; i++) {
+            float h1 = hash(i * 1.37f + 0.11f);
+            float h2 = hash(i * 2.71f + 0.53f);
+            float h3 = hash(i * 4.13f + 0.29f);
+            float phase = (t * (0.40f + 0.35f * h1) + h3) % 1f;
+            float ex = centerX + (h2 - 0.5f) * totalWidth * 1.04f
+                    + (float) Math.sin(t * 2.3f + i) * lineHeight * 0.05f * phase;
+            float ey = centerY + lineHeight * 0.30f - phase * lineHeight * 1.50f;
+            float er = lineHeight * (0.022f + 0.04f * h1) * (0.7f + 0.6f * (1f - phase));
+            float ea = alpha * (float) Math.sin(phase * Math.PI) * 0.95f;
+            glowQuad(ex, ey, er, color(ea, 255,
+                    Math.round(130 + 100 * h2), Math.round(30 + 70 * h3)));
+        }
+        // Языки пламени, поднимающиеся из-за букв.
+        bindUiTexture(flameTexture);
+        int flames = 13;
+        for (int i = 0; i < flames; i++) {
+            float h1 = hash(i * 3.17f + 0.41f);
+            float h2 = hash(i * 5.31f + 1.73f);
+            float fx = centerX + ((i + h1) / flames - 0.5f) * totalWidth * 0.98f;
+            float ph = t * (2.8f + 2.2f * h2) + i * 1.9f;
+            float flick = 0.72f + 0.28f * (float) Math.sin(ph);
+            float fh = lineHeight * (0.62f + 0.34f * h1) * flick;
+            float fw = fh * 0.42f;
+            float baseY = centerY + lineHeight * (0.10f + 0.10f * (h2 - 0.5f));
+            addQuad(fx - fw / 2f, baseY - fh, fw, fh, 0f, 0f, 1f, 1f,
+                    color(alpha * 0.72f, 255, 88, 6));
+            float fh2 = fh * 0.60f;
+            float fw2 = fw * 0.52f;
+            addQuad(fx - fw2 / 2f, baseY - fh2, fw2, fh2, 0f, 0f, 1f, 1f,
+                    color(alpha * 0.62f, 255, 190, 48));
+        }
+        restoreUiTexture();
+
+        // Тёмный контур (восемь направлений), градиентная заливка и горячая середина.
+        float outline = Math.max(2f, size * 0.026f);
+        int dark = color(alpha * 0.92f, 46, 10, 2);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                if (dx == 0 && dy == 0) {
+                    continue;
+                }
+                float norm = dx != 0 && dy != 0 ? 0.7071f : 1f;
+                fireGlyphs(text, centerX + dx * outline * norm,
+                        centerY + dy * outline * norm, size * 1.02f, dark, dark, t, 0f);
+            }
+        }
+        int top = color(alpha, 255, 206, 62);
+        int bottom = color(alpha, 234, 58, 4);
+        fireGlyphs(text, centerX, centerY, size, top, bottom, t, size * 0.015f);
+        int hotTop = color(alpha * 0.85f, 255, 248, 186);
+        int hotBottom = color(alpha * 0.72f, 255, 150, 24);
+        fireGlyphs(text, centerX, centerY - size * 0.015f, size * 0.80f,
+                hotTop, hotBottom, t, size * 0.009f);
+    }
+
+    @Override
+    public void fireBurst(float centerX, float centerY, float radiusDp,
+                          float progress, double timeSeconds) {
+        if (radiusDp <= 0f || progress < 0f || progress > 1f) {
+            return;
+        }
+        float q = progress;
+        float fade = (1f - q) * (1f - q);
+        float t = (float) timeSeconds;
+        bindUiTexture(glowTexture);
+        glowQuad(centerX, centerY, radiusDp * (1.7f + 2.2f * q),
+                color(0.40f * fade, 255, 96, 10));
+        glowQuad(centerX, centerY, radiusDp * (0.95f + 1.3f * q),
+                color(0.34f * fade, 255, 178, 46));
+        // Искры разлетаются в стороны от цифры счёта и не закрывают её.
+        for (int i = 0; i < 10; i++) {
+            float angle = i * 0.6283f + 0.35f;
+            float distance = radiusDp * (0.35f + 1.35f * q);
+            float sx = centerX + (float) Math.cos(angle) * distance * 1.4f;
+            float sy = centerY + (float) Math.sin(angle) * distance * 0.8f;
+            float sr = radiusDp * (0.11f + 0.07f * (i % 3));
+            glowQuad(sx, sy - q * radiusDp * 0.35f, sr,
+                    color(0.85f * fade, 255, Math.round(160 + 25 * (i % 4)), 48));
+        }
+        restoreUiTexture();
+    }
+
+    @Override
+    public void fireOrb(float centerX, float centerY, float radiusDp, String label,
+                        float alpha, double timeSeconds) {
+        if (radiusDp <= 0f || alpha <= 0f) {
+            return;
+        }
+        float a = Math.max(0f, Math.min(1f, alpha));
+        float t = (float) timeSeconds;
+        float pulse = 1f + 0.06f * (float) Math.sin(t * 19d)
+                + 0.04f * (float) Math.sin(t * 31d + 0.8d);
+        float r = radiusDp * pulse;
+        // Языки пламени вокруг шара.
+        bindUiTexture(flameTexture);
+        for (int i = 0; i < 5; i++) {
+            float spread = (i - 2) * 0.42f * r;
+            float ph = t * (10f + 1.5f * i) + i * 1.7f;
+            float fh = r * (1.65f + 0.30f * (float) Math.sin(ph));
+            float fw = r * 0.86f;
+            float fx = centerX + spread + (float) Math.sin(ph * 0.7f) * r * 0.12f;
+            addQuad(fx - fw / 2f, centerY - r * 0.25f - fh, fw, fh, 0f, 0f, 1f, 1f,
+                    color(0.80f * a, 255, 96, 10));
+            float fh2 = fh * 0.62f;
+            float fw2 = fw * 0.55f;
+            addQuad(fx - fw2 / 2f, centerY - r * 0.25f - fh2, fw2, fh2, 0f, 0f, 1f, 1f,
+                    color(0.75f * a, 255, 196, 54));
+        }
+        bindUiTexture(glowTexture);
+        glowQuad(centerX, centerY, r * 3.2f, color(0.42f * a, 255, 86, 10));
+        glowQuad(centerX, centerY, r * 2.0f, color(0.68f * a, 255, 142, 26));
+        glowQuad(centerX, centerY, r * 1.35f, color(0.92f * a, 255, 214, 92));
+        glowQuad(centerX, centerY, r * 0.78f, color(0.98f * a, 255, 250, 220));
+        restoreUiTexture();
+        if (label != null && !label.isEmpty()) {
+            float size = r * 1.42f;
+            float lineHeight = font.lineHeight(size, FontFace.DISPLAY);
+            float ty = centerY - lineHeight * 0.5f;
+            float outline = Math.max(1.2f, size * 0.08f);
+            int dark = color(0.85f * a, 58, 14, 3);
+            for (int dx = -1; dx <= 1; dx += 2) {
+                for (int dy = -1; dy <= 1; dy += 2) {
+                    text(label, centerX + dx * outline, ty + dy * outline, size,
+                            dark, TextAlign.CENTER, FontFace.DISPLAY);
+                }
+            }
+            text(label, centerX, ty, size, color(a, 255, 250, 220),
+                    TextAlign.CENTER, FontFace.DISPLAY);
+        }
+    }
+
+    private void fireGlyphs(String text, float centerX, float centerY, float sizeDp,
+                            int topArgb, int bottomArgb, float time, float wobble) {
+        if (sizeDp <= 0f) {
+            return;
+        }
+        float scaleDp = sizeDp / FontAtlas.FONT_SIZE;
+        float totalWidth = font.textWidth(text, sizeDp, FontFace.DISPLAY);
+        float y = centerY - font.lineHeight(sizeDp, FontFace.DISPLAY) * 0.5f;
+        float cursor = centerX - totalWidth / 2f;
+        for (int i = 0; i < text.length(); i++) {
+            FontAtlas.Glyph glyph = font.glyph(text.charAt(i), FontFace.DISPLAY);
+            if (glyph == null) {
+                continue;
+            }
+            float glyphWidth = glyph.width() * scaleDp;
+            float glyphHeight = glyph.height() * scaleDp;
+            float drawX = cursor - 2f * scaleDp;
+            float offY = wobble * (float) Math.sin(time * 9.0d + i * 1.7d);
+            float u0 = glyph.x() / (float) font.atlasWidth();
+            float v0 = glyph.y() / (float) font.atlasHeight();
+            float u1 = (glyph.x() + glyph.width()) / (float) font.atlasWidth();
+            float v1 = (glyph.y() + glyph.height()) / (float) font.atlasHeight();
+            addQuadGradient(drawX, y + offY, glyphWidth, glyphHeight,
+                    u0, v0, u1, v1, topArgb, bottomArgb);
+            cursor += glyph.advance() * scaleDp;
+        }
+    }
+
+    private void glowQuad(float centerX, float centerY, float radiusDp, int argb) {
+        if (radiusDp <= 0f) {
+            return;
+        }
+        addQuad(centerX - radiusDp, centerY - radiusDp, radiusDp * 2f,
+                radiusDp * 2f, 0f, 0f, 1f, 1f, argb);
+    }
+
+    private void addQuadGradient(float x, float y, float widthDp, float heightDp,
+                                 float u0, float v0, float u1, float v1,
+                                 int topArgb, int bottomArgb) {
+        if (widthDp <= 0f || heightDp <= 0f) {
+            return;
+        }
+        ensureUiPass();
+        if (uiVertexCount + 6 > MAX_UI_VERTICES) {
+            flushUi();
+        }
+        float topA = ((topArgb >>> 24) & 0xFF) / 255f;
+        float bottomA = ((bottomArgb >>> 24) & 0xFF) / 255f;
+        if (topA <= 0f && bottomA <= 0f) {
+            return;
+        }
+        float topR = ((topArgb >>> 16) & 0xFF) / 255f;
+        float topG = ((topArgb >>> 8) & 0xFF) / 255f;
+        float topB = (topArgb & 0xFF) / 255f;
+        float bottomR = ((bottomArgb >>> 16) & 0xFF) / 255f;
+        float bottomG = ((bottomArgb >>> 8) & 0xFF) / 255f;
+        float bottomB = (bottomArgb & 0xFF) / 255f;
+        float left = x * dpScale;
+        float right = (x + widthDp) * dpScale;
+        float bottom = height - (y + heightDp) * dpScale;
+        float top = height - y * dpScale;
+        addVertex(left, bottom, u0, v1, bottomR, bottomG, bottomB, bottomA);
+        addVertex(right, bottom, u1, v1, bottomR, bottomG, bottomB, bottomA);
+        addVertex(right, top, u1, v0, topR, topG, topB, topA);
+        addVertex(left, bottom, u0, v1, bottomR, bottomG, bottomB, bottomA);
+        addVertex(right, top, u1, v0, topR, topG, topB, topA);
+        addVertex(left, top, u0, v0, topR, topG, topB, topA);
+    }
+
+    private static int color(float alpha, int red, int green, int blue) {
+        int a = Math.max(0, Math.min(255, Math.round(alpha * 255f)));
+        return (a << 24) | ((red & 0xFF) << 16) | ((green & 0xFF) << 8)
+                | (blue & 0xFF);
+    }
+
+    private static float smooth01(float value) {
+        float k = Math.max(0f, Math.min(1f, value));
+        return k * k * (3f - 2f * k);
+    }
+
+    private static float hash(float value) {
+        float v = (float) Math.sin(value * 127.1f + 311.7f) * 43758.5453f;
+        return v - (float) Math.floor(v);
+    }
+
+    @Override
     public float textWidth(String text, float sizeDp) {
         return font.textWidth(text, sizeDp, FontFace.BODY);
     }
@@ -2209,6 +2542,11 @@ public final class GlRenderer implements Renderer, UiRenderer {
         return height / dpScale;
     }
 
+    @Override
+    public float viewAspect() {
+        return width / (float) Math.max(1, height);
+    }
+
     private void addQuad(float x, float y, float widthDp, float heightDp,
                          float u0, float v0, float u1, float v1, int argb) {
         if (widthDp <= 0f || heightDp <= 0f) {
@@ -2314,6 +2652,8 @@ public final class GlRenderer implements Renderer, UiRenderer {
         GL20.glDeleteProgram(programDepth);
         GL20.glDeleteProgram(programSprite);
         GL20.glDeleteProgram(programUi);
+        GL11.glDeleteTextures(glowTexture);
+        GL11.glDeleteTextures(flameTexture);
         font.dispose();
         uiStyle.close();
         branding.close();

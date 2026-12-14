@@ -2,6 +2,7 @@ package ru.morgan.oldgames.core.progress;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
 import java.util.List;
 import java.util.logging.Logger;
 import java.util.Objects;
@@ -32,16 +33,23 @@ public final class RunService {
     private final GameRegistry games;
     private final Clock clock;
     private final Audio audio;
+    private final Supplier<String> language;
 
     private volatile ActiveRun run;
     private int attemptNo = 1;
     private GameSession session;
 
     public RunService(SaveService saves, GameRegistry games, Clock clock, Audio audio) {
+        this(saves, games, clock, audio, () -> "ru");
+    }
+
+    public RunService(SaveService saves, GameRegistry games, Clock clock, Audio audio,
+                      Supplier<String> language) {
         this.saves = saves;
         this.games = games;
         this.clock = clock;
         this.audio = audio;
+        this.language = language == null ? () -> "ru" : language;
     }
 
     public Optional<ActiveRun> activeRun() {
@@ -122,7 +130,8 @@ public final class RunService {
                     + " вернула конфигурацию уровня, не совпадающую с LevelRules");
         }
         BasicGameContext context = new BasicGameContext(
-                audio, config.scoreTarget(), config.scoreMultiplier(), config.seed(), clock);
+                audio, config.scoreTarget(), config.scoreMultiplier(), config.seed(), clock,
+                language.get());
         session = new GameSession(game, config, context, attempt, training);
         return session;
     }

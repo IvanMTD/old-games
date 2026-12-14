@@ -13,7 +13,11 @@ public interface Audio extends AutoCloseable {
         WALL_HIT,
         GOAL,
         WIN,
-        LOSE
+        LOSE,
+        /** Синтетический голос начала розыгрыша: «Сражайтесь!». */
+        FIGHT_RU,
+        /** Синтетический голос начала розыгрыша: «Fight!». */
+        FIGHT_EN
     }
 
     /** Фоновые треки. */

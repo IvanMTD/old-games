@@ -1,11 +1,16 @@
 package ru.morgan.oldgames.desktop.audio;
 
+import java.io.InputStream;
+import java.io.IOException;
+
 import ru.morgan.oldgames.core.platform.Audio;
 
 /**
- * Процедурный звуковой банк: PCM 16 бит, моно, 44.1 кГц. Эффекты и музыкальные
- * подложки синтезируются в памяти, поэтому первому звуку M1 не нужны внешние
- * ассеты. Когда появятся паки (M2), банк можно заменить загрузкой файлов, не
+ * Звуковой банк: PCM 16 бит, моно, 44.1 кГц. Эффекты и музыкальные подложки
+ * синтезируются в памяти, поэтому им не нужны внешние ассеты. Два голоса начала
+ * розыгрыша («Сражайтесь!» и «Fight!») — заранее синтезированные TTS-фразы,
+ * лежащие готовым PCM в ресурсах {@code /audio}; они читаются в память при
+ * старте. Когда появятся паки (M2), банк можно заменить загрузкой файлов, не
  * меняя контракт {@link Audio}.
  */
 public final class SoundBank {
@@ -31,6 +36,8 @@ public final class SoundBank {
             case WIN -> arpeggio(new double[] {523.25d, 659.25d, 783.99d, 1046.5d},
                     0.12d, 0.38d);
             case LOSE -> arpeggio(new double[] {329.63d, 261.63d, 196d}, 0.17d, 0.38d);
+            case FIGHT_RU -> voice("/audio/fight_ru.pcm");
+            case FIGHT_EN -> voice("/audio/fight_en.pcm");
         };
     }
 
@@ -41,6 +48,25 @@ public final class SoundBank {
             case MENU -> menuLoop();
             case BATTLE -> battleLoop();
         };
+    }
+
+    /** Готовая голосовая фраза: знаковый PCM 16 бит little-endian из ресурса. */
+    private static short[] voice(String resource) {
+        try (InputStream stream = SoundBank.class.getResourceAsStream(resource)) {
+            if (stream == null) {
+                throw new IllegalStateException("Не найден голосовой ресурс: " + resource);
+            }
+            byte[] bytes = stream.readAllBytes();
+            short[] pcm = new short[bytes.length / 2];
+            for (int i = 0; i < pcm.length; i++) {
+                int low = bytes[i * 2] & 0xFF;
+                int high = bytes[i * 2 + 1];
+                pcm[i] = (short) ((high << 8) | low);
+            }
+            return pcm;
+        } catch (IOException ex) {
+            throw new IllegalStateException("Не удалось прочитать голос: " + resource, ex);
+        }
     }
 
     private static short[] click() {

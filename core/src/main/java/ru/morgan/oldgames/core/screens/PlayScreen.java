@@ -1,6 +1,7 @@
 package ru.morgan.oldgames.core.screens;
 
 import ru.morgan.oldgames.core.App;
+import ru.morgan.oldgames.core.game.HudModel;
 import ru.morgan.oldgames.core.game.LevelConfig;
 import ru.morgan.oldgames.core.game.LevelOutcome;
 import ru.morgan.oldgames.core.input.InputState;
@@ -271,6 +272,8 @@ public final class PlayScreen implements Screen {
         renderer.beginFrame();
         session.render(renderer, alpha);
         drawHud(renderer.ui());
+        drawAnnouncement(renderer.ui());
+        drawAward(renderer.ui());
         if (state == State.COUNTDOWN) {
             drawCountdown(renderer.ui());
         }
@@ -294,6 +297,20 @@ public final class PlayScreen implements Screen {
      */
     public float ballCourtY() {
         return session == null ? Float.NaN : session.game().ballCourtY();
+    }
+
+    /** Возраст идущей сцены вручения очка; -1, если она не идёт (скриншоты). */
+    public float awardAge() {
+        if (session == null) {
+            return -1f;
+        }
+        HudModel hud = session.context().hud();
+        return hud.awardActive() ? hud.awardAge() : -1f;
+    }
+
+    /** Возраст огненного анонса розыгрыша; -1, если его нет (скриншоты). */
+    public float announcementAge() {
+        return session == null ? -1f : session.context().hud().announcementAge();
     }
 
     private void ensureOverlay(UiRenderer ui) {
@@ -610,6 +627,99 @@ public final class PlayScreen implements Screen {
         if (!app.platform().touch()) {
             ui.text(str("play.pauseHint"), width - 38f, ui.height() - 34f, 16f,
                     theme.textSecondary(), TextAlign.RIGHT);
+        }
+    }
+
+    /**
+     * Огненная надпись в начале каждого розыгрыша: «Сражайтесь!» в русской
+     * версии или «Fight!» в английской. Текст живёт в ресурсах i18n, огонь
+     * рисует бэкенд.
+     */
+    private void drawAnnouncement(UiRenderer ui) {
+        HudModel hud = session.context().hud();
+        float age = hud.announcementAge();
+        if (age < 0f || age >= HudModel.ANNOUNCEMENT_SECONDS) {
+            return;
+        }
+        String text = str("play.fight");
+        float size = Math.min(ui.width() * 0.135f, ui.height() * 0.17f);
+        float textWidth = ui.textWidth(text, size, FontFace.DISPLAY);
+        float maxWidth = ui.width() * 0.86f;
+        if (textWidth > maxWidth && textWidth > 0f) {
+            size *= maxWidth / textWidth;
+        }
+        float y = ui.height() * 0.185f;
+        ui.fireText(text, ui.width() / 2f, y, size,
+                age / HudModel.ANNOUNCEMENT_SECONDS, session.context().elapsedSeconds());
+    }
+
+    /**
+     * Очко на ладони мага: огонь разгорается на поднятой руке, шар с «+1» или
+     * «+2» летит прямо в HUD к счёту того, кому присуждено очко, и там
+     * вспыхивает. Сам счёт прибавляется игрой ровно в момент долёта.
+     */
+    private void drawAward(UiRenderer ui) {
+        HudModel hud = session.context().hud();
+        if (!hud.awardActive()) {
+            return;
+        }
+        float age = hud.awardAge();
+        if (age < 0f || age > HudModel.AWARD_TOTAL_SECONDS) {
+            return;
+        }
+        float width = ui.width();
+        float height = ui.height();
+        float startX = hud.awardAnchorX() * width;
+        float startY = hud.awardAnchorY() * height;
+
+        float plateWidth = Math.max(460f, Math.min(660f, width * 0.44f));
+        if (plateWidth > width - 32f) {
+            plateWidth = width - 32f;
+        }
+        float plateY = 14f;
+        String left = hud.left();
+        String right = hud.right();
+        String score = left + " : " + right;
+        float scoreSize = 34f;
+        float totalWidth = ui.textWidth(score, scoreSize);
+        float leftWidth = ui.textWidth(left, scoreSize);
+        float rightWidth = ui.textWidth(right, scoreSize);
+        float leftCenter = width / 2f - totalWidth / 2f + leftWidth * 0.5f;
+        float rightCenter = width / 2f + totalWidth / 2f - rightWidth * 0.5f;
+        float targetX = hud.awardSide() > 0 ? leftCenter : rightCenter;
+        float targetY = plateY + 6f + ui.lineHeight(scoreSize) * 0.5f;
+        double seconds = session.context().elapsedSeconds();
+        String label = "+" + hud.awardPoints();
+        float baseRadius = Math.max(16f, Math.min(width, height) * 0.032f);
+
+        if (age < HudModel.AWARD_SPAWN_SECONDS) {
+            float p = age / HudModel.AWARD_SPAWN_SECONDS;
+            float radius = baseRadius * (0.30f + 0.70f * p);
+            ui.fireOrb(startX, startY, radius * 0.65f, "", 0.60f * p, seconds);
+            ui.fireOrb(startX, startY, radius * 0.35f, "", 0.90f * p, seconds + 0.2d);
+            return;
+        }
+        if (age < HudModel.AWARD_ARRIVAL_SECONDS) {
+            float p = (age - HudModel.AWARD_SPAWN_SECONDS)
+                    / (HudModel.AWARD_ARRIVAL_SECONDS - HudModel.AWARD_SPAWN_SECONDS);
+            float e = p * p * (3f - 2f * p);
+            float x = startX + (targetX - startX) * e;
+            float y = startY + (targetY - startY) * e;
+            for (int i = 6; i >= 1; i--) {
+                float trailP = Math.max(0f, p - i * 0.048f);
+                float et = trailP * trailP * (3f - 2f * trailP);
+                float tx = startX + (targetX - startX) * et;
+                float ty = startY + (targetY - startY) * et;
+                float tr = baseRadius * (0.92f - i * 0.095f);
+                ui.fireOrb(tx, ty, tr, "", 0.62f * (1f - i / 7f), seconds - i * 0.02d);
+            }
+            ui.fireOrb(x, y, baseRadius * (1.05f - 0.15f * e), label, 1f, seconds);
+            return;
+        }
+        float burst = (age - HudModel.AWARD_ARRIVAL_SECONDS)
+                / (HudModel.AWARD_TOTAL_SECONDS - HudModel.AWARD_ARRIVAL_SECONDS);
+        if (burst <= 0.45f) {
+            ui.fireBurst(targetX, targetY, baseRadius, burst / 0.45f, seconds);
         }
     }
 
